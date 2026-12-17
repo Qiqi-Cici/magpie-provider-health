@@ -37,15 +37,19 @@
   const pickAll = $("pick-all");
   const pickOn = $("pick-on");
   const pickNone = $("pick-none");
+  const pickerToggle = $("picker-toggle");
+  const pickNote = $("pick-note");
   // 检测粒度（逐个检测所选模型 / 每供应商 1 个代表模型）
   const modeSelected = $("mode-selected");
   const modeRep = $("mode-rep");
   const modeHint = $("mode-hint");
-  // 超时设置 / 刷新模型 / 指定模型面板
+  // 超时设置 / 刷新模型 / 自定义模型检测面板
   const timeoutSelect = $("timeout-select");
   const refreshModels = $("refresh-models");
   const modelToggle = $("model-toggle");
   const modelPanel = $("model-panel");
+  const modelScopeAll = $("model-scope-all");
+  const modelScopeOn = $("model-scope-on");
   const modelSearchInput = $("model-search");
   const modelAll = $("model-all");
   const modelNone = $("model-none");
@@ -118,6 +122,8 @@
     nomodel: "idle",
     skipped: "idle",
     pending: "pending",
+    // 检测被中断（宿主重启 / 服务停止）：视觉上归到异常（红），筛选与汇总都计入 bad。
+    interrupted: "bad",
   };
   const STATUS_LABEL = {
     ok: "可用",
@@ -137,6 +143,7 @@
     nomodel: "无可用模型",
     skipped: "已停用",
     pending: "检测中",
+    interrupted: "已中断",
   };
   const PROTOCOL_NAMES = {
     chat: "Chat",
@@ -157,6 +164,8 @@
     "timeout",
     "network",
     "empty",
+    // 被中断的检测：没测完就算异常（「仅异常」筛选、异常计数与异常徽标都包含它）。
+    "interrupted",
   ]);
   const IDLE = new Set(["skipped", "nomodel", "nontext"]);
 
@@ -358,12 +367,16 @@
   let timeoutTouched = false;
   // magpie 版本号（/api/providers 的 magpieVersion；未知时为空串）
   let magpieVersion = "";
-  // 指定模型：已勾选的模型键（"provider/model"），面板展开态、搜索串与刷新提示
+  // 指定模型：已勾选的模型键（"provider/model"）、面板展开态、搜索串与刷新提示
   let selectedModels = new Set();
+  // 自定义模型检测的模型来源范围：all = 不限供应商（全部供应商的网关模型）；enabled = 只列启用的供应商。
+  let modelScope = "all";
   let modelPanelOpen = false;
   let modelSearch = "";
   let modelNote = "";
   let refreshingModels = false;
+  // 供应商 chips 是否展开（供应商多时默认只显示约 2 行）
+  let pickerExpanded = false;
 
   let activeTab = "run";
   let historyItems = [];
@@ -790,9 +803,14 @@
   const detailChips = { total: dTotal, ok: dOk, partial: dPartial, bad: dBad, idle: dIdle };
 
   // ---- 检测范围面板 ----
+  // 供应商超过这个数量时 chips 默认折叠成约 2 行，用「展开全部 N 个 / 收起」切换。
+  const PICKER_COLLAPSE_THRESHOLD = 8;
+
   function renderPicker() {
     const frag = document.createDocumentFragment();
     const running = isRunning();
+    // 已指定模型时本次检测只测这些模型：供应商勾选被忽略，chips 整体弱化并禁用。
+    const forced = modelsOverrideProviders();
     for (const p of providers) {
       const label = document.createElement("label");
       label.className = "pchip" + (selectedIds.has(p.id) ? " on" : "") + (p.off ? " off" : "");
@@ -802,13 +820,12 @@
       box.type = "checkbox";
       box.className = "pchip-box";
       box.checked = selectedIds.has(p.id);
-      box.disabled = running;
+      box.disabled = running || forced;
       box.addEventListener("change", () => {
         if (box.checked) selectedIds.add(p.id);
         else selectedIds.delete(p.id);
         label.classList.toggle("on", box.checked);
-        // 供应商被取消勾选时，它的模型勾选一并失效（保证计数与发送一致）。
-        onModelsChanged();
+        onProvidersChanged();
       });
 
       const name = document.createElement("span");
@@ -826,6 +843,13 @@
     }
     pickerList.replaceChildren(frag);
 
+    // 供应商很多时默认只显示约 2 行（.picker-list.collapsed），用「展开全部 N 个 / 收起」切换。
+    const collapsible = providers.length > PICKER_COLLAPSE_THRESHOLD;
+    pickerList.classList.toggle("collapsed", collapsible && !pickerExpanded);
+    pickerToggle.hidden = !collapsible;
+    pickerToggle.setAttribute("aria-expanded", String(collapsible && pickerExpanded));
+    pickerToggle.textContent = collapsible && pickerExpanded ? "收起" : "展开全部 " + providers.length + " 个";
+
     if (!providers.length) {
       pickerHint.hidden = false;
       pickerHint.textContent =
@@ -834,6 +858,7 @@
     updatePickerMeta();
     updateQuickButtons();
     syncModeButtons();
+    syncProviderPickerState(running);
     renderModelList();
   }
 
@@ -843,7 +868,7 @@
     pickCount.textContent = "已选 " + picked + " / 共 " + total;
     updateModeHint();
     if (!total) return; // 空列表的提示由 renderPicker 负责
-    if (picked === 0) {
+    if (picked === 0 && !modelsOverrideProviders()) {
       pickerHint.hidden = false;
       pickerHint.textContent = "请至少选择一个供应商。";
     } else if (modelNote) {
@@ -880,26 +905,46 @@
     if (!timeoutSelect.value) timeoutSelect.value = String(TIMEOUT_CHOICES[1]);
   }
 
-  // ---- 指定模型（可选）----
-  // 有效的已选模型键：只算「当前已勾选供应商下、网关里仍然存在」的模型，顺序 = providers.json + 网关顺序。
-  function effectiveModelKeys() {
+  // ---- 自定义模型检测 ----
+  // 模型来源范围（modelScope）：
+  // - "all"（不限供应商）：全部供应商在网关里的模型（含已停用供应商，也含没在供应商 chips 里勾选的）
+  // - "enabled"（启用的供应商）：只列 providers.json 里 off !== true 的供应商
+  // 供应商勾选只决定「不指定模型」时的检测范围；一旦指定了模型，本次只测这些模型，忽略供应商勾选。
+  function providerInModelScope(p) {
+    if (!p) return false;
+    if (modelScope === "enabled") return !p.off;
+    return true;
+  }
+
+  // 当前范围内的模型（按 providers.json 顺序 + 网关模型顺序）。
+  function scopedModelEntries() {
     const out = [];
     for (const p of providers) {
-      if (!selectedIds.has(p.id)) continue;
+      if (!providerInModelScope(p)) continue;
       const models = Array.isArray(p.models) ? p.models : [];
+      if (models.length) out.push({ provider: p, models });
+    }
+    return out;
+  }
+
+  // 有效的已选模型键：仍在「当前范围」的模型列表里，顺序 = providers.json + 网关顺序。
+  function effectiveModelKeys() {
+    const out = [];
+    for (const { models } of scopedModelEntries()) {
       for (const m of models) {
+        // 非文本模型不可勾选，不算有效已选。
+        if (m.kind === "nontext") continue;
         if (selectedModels.has(m.id)) out.push(m.id);
       }
     }
     return out;
   }
 
-  // 剔除失效的模型勾选：供应商被取消勾选、模型从网关消失、供应商消失都会清掉对应项。
+  // 剔除失效的模型勾选：切换范围（如从「不限」切到「启用的供应商」）、模型从网关消失、供应商消失都会清掉对应项。
   function pruneSelectedModels() {
     const alive = new Set();
-    for (const p of providers) {
-      if (!selectedIds.has(p.id)) continue;
-      for (const m of Array.isArray(p.models) ? p.models : []) {
+    for (const { models } of scopedModelEntries()) {
+      for (const m of models) {
         // 非文本模型不可勾选，不算有效已选。
         if (m.kind === "nontext") continue;
         alive.add(m.id);
@@ -910,19 +955,23 @@
     }
   }
 
+  // 已指定模型：本次检测只测这些模型，供应商勾选被忽略。
+  function modelsOverrideProviders() {
+    return effectiveModelKeys().length > 0;
+  }
+
   function modelKindLabel(kind) {
     if (kind === "embedding") return "向量";
     if (kind === "nontext") return "非文本 · 跳过";
     return "";
   }
 
-  // 当前面板里「可见」的模型：只含当前已勾选供应商，按搜索串（模型名 / 供应商名，大小写不敏感子串）过滤。
+  // 当前面板里「可见」的模型：按当前范围列全部供应商（或只列启用的供应商），
+  // 再按搜索串（模型名 / 供应商名，大小写不敏感子串）过滤。
   function visibleModelEntries() {
     const query = modelSearch.trim().toLowerCase();
     const out = [];
-    for (const p of providers) {
-      if (!selectedIds.has(p.id)) continue;
-      const models = Array.isArray(p.models) ? p.models : [];
+    for (const { provider: p, models } of scopedModelEntries()) {
       const pname = (p.name || p.id).toLowerCase();
       const matched = models.filter((m) => {
         if (!query) return true;
@@ -933,16 +982,41 @@
     return out;
   }
 
-  // 渲染「指定模型」面板：只列当前已勾选供应商的模型，按供应商分组，支持搜索过滤。
+  // 模型来源范围分段按钮的激活态（#model-scope-all / #model-scope-on）。
+  function syncModelScopeButtons(runningArg) {
+    const running = typeof runningArg === "boolean" ? runningArg : isRunning();
+    const entries = [
+      [modelScopeAll, "all"],
+      [modelScopeOn, "enabled"],
+    ];
+    for (const [btn, key] of entries) {
+      const on = modelScope === key;
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-pressed", String(on));
+      btn.disabled = running;
+    }
+  }
+
+  // 切换模型来源范围：剔除不再属于新范围的已选模型，并同步所有计数与提示。
+  function setModelScope(scope) {
+    if (isRunning()) return;
+    const next = scope === "enabled" ? "enabled" : "all";
+    if (next === modelScope) return;
+    modelScope = next;
+    onModelsChanged();
+  }
+
+  // 渲染「自定义模型检测」面板：按当前范围列模型，按供应商分组，支持搜索过滤。
   function renderModelList() {
     const running = isRunning();
     const keys = effectiveModelKeys();
-    modelToggle.textContent = keys.length ? "已指定 " + keys.length + " 个模型" : "指定模型（可选）";
+    modelToggle.textContent = keys.length ? "已指定 " + keys.length + " 个模型" : "自定义模型检测（可选）";
     modelToggle.setAttribute("aria-expanded", String(modelPanelOpen));
     modelToggle.disabled = running;
     modelPanel.hidden = !modelPanelOpen;
+    syncModelScopeButtons(running);
     modelCount.textContent = keys.length
-      ? "已选 " + keys.length + " 个模型"
+      ? "已选 " + keys.length + " 个模型 · " + (modelScope === "enabled" ? "仅启用的供应商" : "不限供应商")
       : "未指定：将检测所选供应商的全部已勾选模型";
     modelSearchInput.disabled = running;
     modelAll.disabled = running;
@@ -952,12 +1026,9 @@
 
     const query = modelSearch.trim();
     const entries = visibleModelEntries();
-    // 已勾选供应商在网关里的模型总数（不受搜索影响）：用来区分「没有模型」与「搜索没命中」。
+    // 当前范围在网关里的模型总数（不受搜索影响）：用来区分「没有模型」与「搜索没命中」。
     let totalModels = 0;
-    for (const p of providers) {
-      if (!selectedIds.has(p.id)) continue;
-      totalModels += Array.isArray(p.models) ? p.models.length : 0;
-    }
+    for (const { models } of scopedModelEntries()) totalModels += models.length;
     const frag = document.createDocumentFragment();
     let shown = 0;
     for (const { provider: p, models: matched } of entries) {
@@ -969,11 +1040,19 @@
       title.className = "mgroup-name";
       title.textContent = p.name || p.id;
       title.title = p.id;
+      head.appendChild(title);
+      if (p.off) {
+        // 已停用的供应商在「不限供应商」范围里仍会列出它的网关模型，这里标注一下，避免误以为能测通。
+        const offTag = document.createElement("span");
+        offTag.className = "mgroup-off";
+        offTag.textContent = "已停用";
+        head.appendChild(offTag);
+      }
       const stat = document.createElement("span");
       stat.className = "mgroup-count";
       const selCount = all.filter((m) => selectedModels.has(m.id)).length;
       stat.textContent = selCount + " / " + all.length;
-      head.append(title, stat);
+      head.appendChild(stat);
       frag.appendChild(head);
 
       const grid = document.createElement("div");
@@ -1021,21 +1100,48 @@
       const emptyEl = document.createElement("p");
       emptyEl.className = "model-empty";
       if (totalModels > 0 && query) emptyEl.textContent = "没有匹配「" + query + "」的模型。";
-      else if (totalModels > 0) emptyEl.textContent = "当前所选供应商在网关里没有可用模型，可点击「刷新模型」重试。";
-      else emptyEl.textContent = "先选择供应商，或点击「刷新模型」";
+      else if (totalModels > 0) emptyEl.textContent = "当前范围在网关里没有可用模型，可点击「刷新模型」重试。";
+      else emptyEl.textContent = "当前范围没有读到模型，可点击「刷新模型」重试。";
       frag.appendChild(emptyEl);
     }
     modelList.replaceChildren(frag);
   }
 
-  // 模型勾选变化：同步模式联动、预估文案与主按钮。
+  // 模型勾选变化：同步供应商区块的弱化 / 提示、模式联动、预估文案与主按钮。
   function onModelsChanged() {
     pruneSelectedModels();
     renderModelList();
+    syncProviderPickerState();
     syncModeButtons();
     updateModeHint();
     syncRunButton();
     updatePickerMeta();
+  }
+
+  // 供应商勾选变化：只影响「不指定模型」时的检测范围（不剔除模型勾选）。
+  function onProvidersChanged() {
+    updatePickerMeta();
+    syncModeButtons();
+    syncRunButton();
+    updateQuickButtons();
+  }
+
+  // 已指定模型时：供应商 chips 置灰禁用（本次只测指定的模型，忽略供应商勾选），并在供应商区块给出提示。
+  function syncProviderPickerState(runningArg) {
+    const running = typeof runningArg === "boolean" ? runningArg : isRunning();
+    const forced = modelsOverrideProviders();
+    pickerList.classList.toggle("muted", forced);
+    for (const box of pickerList.querySelectorAll("input[type=checkbox]")) {
+      box.disabled = running || forced;
+    }
+    if (forced) {
+      pickNote.hidden = false;
+      pickNote.textContent =
+        "已指定 " + effectiveModelKeys().length + " 个模型，本次只检测这些模型，忽略上方供应商勾选";
+    } else {
+      pickNote.hidden = true;
+      pickNote.textContent = "";
+    }
   }
 
   // ---- 检测粒度（逐个检测所选模型 / 每供应商 1 个代表模型）----
@@ -1079,7 +1185,9 @@
     const pickedModels = effectiveModelKeys();
     if (pickedModels.length) {
       const providersHit = new Set(pickedModels.map((key) => key.split("/")[0]));
-      modeHint.textContent = "将检测指定的 " + pickedModels.length + " 个模型（来自 " + providersHit.size + " 个供应商）";
+      const scopeText = modelScope === "enabled" ? "仅启用的供应商" : "不限供应商";
+      modeHint.textContent =
+        "将检测指定的 " + pickedModels.length + " 个模型（来自 " + providersHit.size + " 个供应商 · " + scopeText + "）";
       return;
     }
     const picked = providers.filter((p) => selectedIds.has(p.id));
@@ -1115,15 +1223,14 @@
   }
 
   function syncPickerDisabled(running) {
-    const boxes = pickerList.querySelectorAll("input[type=checkbox]");
-    for (const box of boxes) box.disabled = running;
     timeoutSelect.disabled = running;
     updateQuickButtons();
     syncModeButtons();
+    syncProviderPickerState(running);
     renderModelList();
   }
 
-  // 主按钮文案：全选「一键检测」、子集「检测所选 (N)」、未选禁用、运行中「检测中…」。
+  // 主按钮文案：指定模型时「检测 N 个模型」；否则全选「一键检测」、子集「检测所选 (N)」、未选禁用；运行中「检测中…」。
   // 运行中按钮仍可点击（点击只切回「本次结果」页，不会重复启动检测）。
   function syncRunButton() {
     if (isRunning()) {
@@ -1133,6 +1240,13 @@
       return;
     }
     runBtn.classList.remove("busy");
+    // 指定了模型：只测这些模型（忽略供应商勾选），按钮直接给出模型数量。
+    const chosenModels = effectiveModelKeys();
+    if (chosenModels.length) {
+      runBtn.disabled = false;
+      runBtn.textContent = "检测 " + chosenModels.length + " 个模型";
+      return;
+    }
     if (!providers.length) {
       runBtn.disabled = false;
       runBtn.textContent = "一键检测";
@@ -1254,6 +1368,13 @@
       return "指定 " + n + " 个供应商" + suffix;
     }
     return "全量检测" + suffix;
+  }
+
+  // 自定义模型检测的「模型范围」文案：all = 不限供应商；enabled = 启用的供应商；其余（旧记录）→ "—"。
+  function scopeRangeLabel(scope) {
+    if (scope === "all") return "不限供应商";
+    if (scope === "enabled") return "启用的供应商";
+    return "—";
   }
 
   // 页脚里的 magpie 版本：未知（旧版没有 gateway.json 的 version）时不显示。
@@ -1384,6 +1505,9 @@
     if (job && job.mode) parts.push("模式：" + modeLabel(job.mode));
     if (job && Array.isArray(job.modelFilter) && job.modelFilter.length) {
       parts.push("指定模型 " + job.modelFilter.length + " 个");
+      if (job.providerScope === "all" || job.providerScope === "enabled") {
+        parts.push("模型范围：" + scopeRangeLabel(job.providerScope));
+      }
     }
     if (job && job.gateway) parts.push("网关 " + job.gateway);
     const version = versionNote();
@@ -1491,7 +1615,10 @@
   }
 
   // 一次检测结束后：刷新供应商列表；历史列表与标签页计数也刷新一次。
+  // 如果之前打开过某条记录的详情，这里先退出详情回到列表：loadHistory() 在详情态不会重绘列表，
+  // 否则新完成的这次检测（或重启后恢复出来的「已中断」记录）在「检测记录」里看不到。
   function onRunFinished() {
+    if (detailId) closeDetail();
     refreshProviders();
     loadHistory();
   }
@@ -1787,6 +1914,8 @@
     addMeta("网关", record.gateway || "—");
     if (Array.isArray(record.modelFilter) && record.modelFilter.length) {
       addMeta("指定模型", record.modelFilter.join(", "), true);
+      // 模型来源范围：旧记录没有 providerScope（null）时显示「—」。
+      addMeta("模型范围", scopeRangeLabel(record.providerScope));
     }
     if (Array.isArray(record.selected) && record.selected.length) {
       addMeta("已选供应商", record.selected.join(", "), true);
@@ -1994,16 +2123,18 @@
       // 刷新失败就沿用当前页面上的列表，不阻塞检测。
     }
 
-    // 全选也显式带上 mode；子集时再加 providers；指定了模型时带上 models，并强制逐个模型检测。
+    // 全选也显式带上 mode；指定了模型时带上 models + providerScope（不带 providers，忽略供应商勾选）；
+    // 未指定模型时按供应商子集检测，子集时再加 providers。
     const payload = { mode: checkMode };
     const chosenModels = effectiveModelKeys();
     if (chosenModels.length) {
       payload.models = chosenModels;
+      payload.providerScope = modelScope;
       payload.mode = "selected";
     }
     // 单模型单次协议尝试的超时（毫秒）：一律带上，后端会校验 1000–300000。
     payload.timeoutMs = Number(timeoutSelect.value) || defaultTimeoutMs;
-    if (providers.length) {
+    if (!chosenModels.length && providers.length) {
       const picked = selectedIds.size;
       if (picked === 0) {
         // 刷新后一个供应商都没勾上：不启动检测，恢复按钮。
@@ -2049,7 +2180,7 @@
   pickAll.addEventListener("click", () => {
     if (isRunning()) return;
     selectedIds = new Set(providers.map((p) => p.id));
-    pruneSelectedModels();
+    // 模型勾选独立于供应商勾选：全选供应商不影响已指定的模型。
     renderPicker();
     syncRunButton();
   });
@@ -2057,7 +2188,6 @@
   pickOn.addEventListener("click", () => {
     if (isRunning()) return;
     selectedIds = new Set(providers.filter((p) => !p.off).map((p) => p.id));
-    pruneSelectedModels();
     renderPicker();
     syncRunButton();
   });
@@ -2065,13 +2195,12 @@
   pickNone.addEventListener("click", () => {
     if (isRunning()) return;
     selectedIds = new Set();
-    // 供应商全清后模型勾选也随之失效。
-    selectedModels = new Set();
+    // 清空供应商勾选不再清空模型勾选：自定义模型检测与供应商勾选互相独立。
     renderPicker();
     syncRunButton();
   });
 
-  // ---- 超时 / 刷新模型 / 指定模型 ----
+  // ---- 超时 / 刷新模型 / 自定义模型检测 ----
   timeoutSelect.addEventListener("change", () => {
     timeoutTouched = true;
   });
@@ -2080,12 +2209,22 @@
     onRefreshModelsClick();
   });
 
+  pickerToggle.addEventListener("click", () => {
+    if (isRunning()) return;
+    pickerExpanded = !pickerExpanded;
+    renderPicker();
+  });
+
   modelToggle.addEventListener("click", () => {
     if (isRunning()) return;
     modelPanelOpen = !modelPanelOpen;
     renderModelList();
     if (modelPanelOpen) modelSearchInput.focus();
   });
+
+  // 模型来源范围：不限供应商 / 启用的供应商（切换时剔除不再属于新范围的已选模型）。
+  modelScopeAll.addEventListener("click", () => setModelScope("all"));
+  modelScopeOn.addEventListener("click", () => setModelScope("enabled"));
 
   modelSearchInput.addEventListener("input", () => {
     modelSearch = modelSearchInput.value;

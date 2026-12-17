@@ -1,6 +1,7 @@
 /* ============================================================
    供应商体检 · 界面样式
-   设计变量集中在 :root，亮 / 暗两套色板；颜色一律走变量。
+   设计变量集中在 :root，亮 / 暗两套色板；主题块之外的颜色一律走变量与 color-mix。
+   结构：顶部 → 检测范围（供应商范围 / 自定义模型检测 / 检测选项）→ 标签页 → 结果与检测记录。
    ============================================================ */
 
 :root {
@@ -74,7 +75,7 @@ html[data-theme="light"] {
   --warn: #b9741a;
   --idle: #7a8496;
   --chip-bg: #eef1f6;
-  --shadow-1: 0 1px 2px rgba(16, 24, 40, .06);
+  --shadow-1: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .04);
   --shadow-2: 0 10px 28px rgba(16, 24, 40, .10);
   color-scheme: light;
 }
@@ -107,7 +108,8 @@ body {
   border: 0;
 }
 
-.wrap {
+/* 页面主容器（注意：.detail-meta b.wrap 也带 wrap 类，所以这里用 main.wrap 精确限定） */
+main.wrap {
   max-width: 1120px;
   margin: 0 auto;
   padding: var(--sp-6) var(--sp-6) 44px;
@@ -132,22 +134,23 @@ h1 { margin: 0; font-size: var(--fs-xl); font-weight: 650; letter-spacing: .01em
 
 .run {
   flex: none;
-  min-width: 156px;
+  min-width: 160px;
   appearance: none;
   border: 0;
   border-radius: var(--r-md);
-  padding: 10px var(--sp-5);
+  padding: 11px var(--sp-5);
   font: inherit;
   font-size: var(--fs-md);
-  font-weight: 600;
+  font-weight: 650;
+  letter-spacing: .01em;
   color: var(--on-accent);
   background: var(--accent);
-  box-shadow: var(--shadow-1);
+  box-shadow: var(--shadow-1), 0 6px 18px color-mix(in srgb, var(--accent) 28%, transparent);
   cursor: pointer;
   transition: filter var(--t-fast), transform var(--t-fast), box-shadow var(--t-fast);
 }
 .run:hover { filter: brightness(1.08); }
-.run:active { transform: translateY(1px); box-shadow: none; }
+.run:active { transform: translateY(1px); box-shadow: var(--shadow-1); }
 .run:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .run:disabled { opacity: .55; cursor: default; filter: none; transform: none; box-shadow: none; }
 .run.busy { opacity: .78; cursor: progress; }
@@ -291,7 +294,7 @@ h1 { margin: 0; font-size: var(--fs-xl); font-weight: 650; letter-spacing: .01em
 .link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* ---- 检测范围面板 ---- */
-.picker { padding: var(--sp-4); margin-bottom: var(--sp-4); }
+.picker { padding: var(--sp-4) var(--sp-5) var(--sp-5); margin-bottom: var(--sp-4); }
 
 .picker-head {
   display: flex;
@@ -304,24 +307,58 @@ h1 { margin: 0; font-size: var(--fs-xl); font-weight: 650; letter-spacing: .01em
 .picker-title { display: flex; align-items: baseline; gap: var(--sp-3); flex-wrap: wrap; min-width: 0; }
 .picker-head h2 {
   margin: 0;
-  font-size: var(--fs-md);
+  font-size: var(--fs-lg);
   font-weight: 650;
-  letter-spacing: .02em;
+  letter-spacing: .01em;
 }
 .picker-actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
 .picker-count { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 
+/* 分区：供应商范围 / 自定义模型检测 / 检测选项（细分隔线 + 小标题） */
+.picker-block { margin-top: var(--sp-4); }
+.picker-block + .picker-block {
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--line);
+}
+.block-title {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: .06em;
+  color: var(--muted);
+}
+.block-title::before {
+  content: "";
+  flex: none;
+  width: 3px;
+  height: 12px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--accent) 65%, transparent);
+}
+
 .picker-list {
+  /* 单个 chip 的高度：行高（1.55em）+ 上下 padding 12px + 上下边框 2px（≤420px 时 padding 变小，见该媒体查询）。
+     折叠态用「2 行 chip + 1 个行间距」的整数行高，避免把下一行裁成半截。 */
+  --pchip-h: calc(var(--fs-sm) * 1.55 + 14px);
   display: flex;
   flex-wrap: wrap;
   gap: var(--sp-2);
-  /* 供应商很多时内部滚动，避免把页面撑爆（约 3 行高度） */
-  max-height: 176px;
+  /* 供应商很多时内部滚动，避免把页面撑爆（展开态约 5 行） */
+  max-height: 320px;
   overflow-y: auto;
   padding-right: var(--sp-1);
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
+  transition: opacity var(--t-fast);
 }
+/* 默认折叠成整 2 行，用「展开全部 N 个 / 收起」切换（#picker-toggle）；+0.5px 吸收亚像素取整，不会裁到第二行边框 */
+.picker-list.collapsed { max-height: calc(var(--pchip-h) * 2 + var(--sp-2) + 0.5px); overflow: hidden; }
+/* 已指定模型：供应商勾选被忽略，chips 整体弱化 */
+.picker-list.muted { opacity: .55; }
+.picker-list.muted .pchip { cursor: default; }
 .picker-list::-webkit-scrollbar { width: 8px; }
 .picker-list::-webkit-scrollbar-thumb {
   background: var(--line-strong);
@@ -344,15 +381,19 @@ h1 { margin: 0; font-size: var(--fs-xl); font-weight: 650; letter-spacing: .01em
   font-size: var(--fs-sm);
   cursor: pointer;
   user-select: none;
-  transition: border-color var(--t-fast), background var(--t-fast), color var(--t-fast);
+  transition: border-color var(--t-fast), background var(--t-fast), color var(--t-fast), box-shadow var(--t-fast);
 }
 .pchip:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); color: var(--fg); }
 .pchip:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
 .pchip.on {
   color: var(--fg);
-  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
-  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+  font-weight: 600;
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  background: color-mix(in srgb, var(--accent) 13%, var(--panel));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
 }
+.pchip.off { color: var(--idle); }
+.pchip.off.on { color: var(--fg); }
 .pchip-box { flex: none; width: 13px; height: 13px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .pchip-box:disabled { cursor: default; }
 .pchip.off .pchip-name { text-decoration: line-through; text-decoration-color: var(--muted); }
@@ -366,9 +407,49 @@ h1 { margin: 0; font-size: var(--fs-xl); font-weight: 650; letter-spacing: .01em
   background: color-mix(in srgb, var(--idle) 18%, transparent);
 }
 
+/* 供应商 chips 的展开 / 收起 */
+.picker-toggle {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-top: var(--sp-2);
+  padding: 2px 0;
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--accent);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-xs);
+  cursor: pointer;
+  transition: color var(--t-fast);
+}
+.picker-toggle::after {
+  content: "▾";
+  font-size: var(--fs-2xs);
+  line-height: 1;
+  transition: transform var(--t-fast);
+}
+.picker-toggle[aria-expanded="true"]::after { transform: rotate(180deg); }
+.picker-toggle:hover { text-decoration: underline; }
+.picker-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* 已指定模型时的提示（在供应商区块里说明供应商勾选被忽略） */
+.pick-note {
+  margin: var(--sp-2) 0 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--line));
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--accent) 9%, var(--panel));
+  color: var(--fg);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
 .picker-hint { margin: var(--sp-3) 0 0; color: var(--muted); font-size: var(--fs-sm); }
 
-/* ---- 指定模型（可选）折叠区 ---- */
+/* ---- 自定义模型检测折叠区 ---- */
 .picker-quick { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
 
 .model-toggle {
@@ -376,8 +457,7 @@ h1 { margin: 0; font-size: var(--fs-xl); font-weight: 650; letter-spacing: .01em
   display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
-  margin-top: var(--sp-3);
-  padding: 5px 10px;
+  padding: 6px 11px;
   font: inherit;
   font-size: var(--fs-sm);
   font-weight: 600;
@@ -418,9 +498,11 @@ h1 { margin: 0; font-size: var(--fs-xl); font-weight: 650; letter-spacing: .01em
   flex-wrap: wrap;
   margin-bottom: var(--sp-2);
 }
+.model-scope { flex: none; }
+.model-actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
 /* 模型搜索框沿用 .search-input 的外观，但这里没有放大镜图标，去掉左侧留白 */
 .search-input.model-search {
-  flex: 0 1 260px;
+  flex: 1 1 220px;
   width: auto;
   min-width: 0;
   padding: 6px 10px;
@@ -457,6 +539,14 @@ h1 { margin: 0; font-size: var(--fs-xl); font-weight: 650; letter-spacing: .01em
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.mgroup-off {
+  flex: none;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-2xs);
+  color: var(--idle);
+  background: color-mix(in srgb, var(--idle) 18%, transparent);
 }
 .mgroup-count { flex: none; color: var(--muted); font-size: var(--fs-2xs); font-variant-numeric: tabular-nums; }
 
@@ -525,13 +615,15 @@ h1 { margin: 0; font-size: var(--fs-xl); font-weight: 650; letter-spacing: .01em
 .timeout-select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .timeout-select:disabled { opacity: .5; cursor: default; }
 
-/* ---- 检测粒度（逐个检测所选模型 / 每供应商 1 个代表模型）---- */
+/* ---- 检测选项（检测粒度 / 单模型超时 / 提示行）---- */
 .modebar {
   display: flex;
   align-items: center;
   gap: var(--sp-2) var(--sp-3);
   flex-wrap: wrap;
-  margin-top: var(--sp-3);
+  margin-top: var(--sp-4);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--line);
 }
 .modebar-label {
   font-size: var(--fs-xs);
@@ -540,7 +632,16 @@ h1 { margin: 0; font-size: var(--fs-xl); font-weight: 650; letter-spacing: .01em
   text-transform: uppercase;
   color: var(--muted);
 }
-.mode-hint { margin: var(--sp-2) 0 0; color: var(--muted); font-size: var(--fs-sm); }
+.mode-hint {
+  margin: var(--sp-3) 0 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-sm);
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+.mode-hint:empty { display: none; }
 
 /* ---- 标签页（分段控件）---- */
 .tabs {
@@ -551,6 +652,7 @@ h1 { margin: 0; font-size: var(--fs-xl); font-weight: 650; letter-spacing: .01em
   background: var(--panel-2);
   border: 1px solid var(--line);
   border-radius: var(--r-pill);
+  box-shadow: var(--shadow-1);
 }
 .tab {
   appearance: none;
@@ -773,7 +875,7 @@ tr.model-row td.spacer { padding: 0; }
   padding: 30px var(--sp-5);
 }
 .filter-empty-text { margin: 0; }
-.foot { margin-top: var(--sp-3); color: var(--muted); font-size: var(--fs-sm); min-height: 18px; }
+.foot { margin-top: var(--sp-3); color: var(--muted); font-size: var(--fs-sm); min-height: 18px; line-height: 1.6; }
 
 /* ---- 检测记录 ---- */
 .history-bar {
@@ -859,6 +961,10 @@ td.actions .mini + .mini { margin-left: 6px; }
   flex-wrap: wrap;
   gap: 6px var(--sp-5);
   margin: 0 0 var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--panel);
   color: var(--muted);
   font-size: var(--fs-sm);
 }
@@ -1011,9 +1117,11 @@ mark.hit {
 
 /* ---- 窄屏 ---- */
 @media (max-width: 720px) {
-  .wrap { padding: var(--sp-4) var(--sp-3) 30px; }
+  main.wrap { padding: var(--sp-4) var(--sp-3) 30px; }
   .top { flex-direction: column; align-items: flex-start; gap: var(--sp-3); }
   .run { width: 100%; }
+  .picker { padding: var(--sp-3) var(--sp-3) var(--sp-4); }
+  .picker-head h2 { font-size: var(--fs-md); }
 
   .result-tbl th.c-exp, .result-tbl td.c-exp { width: 9%; }
   .result-tbl th.c-name, .result-tbl td.c-name { width: 30%; }
@@ -1035,20 +1143,52 @@ mark.hit {
 
   th, td { padding: 10px var(--sp-3); }
   .pchip-name { max-width: 150px; }
+  .detail-meta { padding: var(--sp-3); gap: 6px var(--sp-4); }
   .detail-meta b { max-width: 200px; }
   .history-actions { margin-left: 0; }
   .attempts { padding: var(--sp-2); }
   /* 搜索工具栏：窄屏占满一行，不横向溢出 */
   .searchbar { max-width: 100%; flex-wrap: wrap; }
   .search-input { width: 100%; }
-  /* 指定模型面板：工具行换行、搜索框占满一行，模型 chips 自动换行不横向溢出 */
+  /* 自定义模型检测面板：工具行换行、搜索框占满一行，模型 chips 自动换行不横向溢出 */
   .search-input.model-search { flex: 1 1 100%; width: 100%; max-width: 100%; }
   .model-tools { flex-wrap: wrap; }
   .model-list { max-height: 220px; }
   .mchip-name { max-width: 150px; }
   .mgroup-name { max-width: 60%; }
+  .mgroup { flex-wrap: wrap; }
   /* 超时下拉：窄屏不靠右推，避免挤出横向滚动 */
   .timeout { margin-left: 0; }
+  .modebar { align-items: flex-start; }
+  .segmented { max-width: 100%; }
+}
+
+/* 超窄屏（约 420px 及以下）：按钮可换行，卡片与工具行都不横向溢出 */
+@media (max-width: 420px) {
+  main.wrap { padding: var(--sp-3) var(--sp-2) 24px; }
+  .picker-head { gap: var(--sp-2); }
+  .picker-actions, .picker-quick, .model-actions, .history-actions { flex-wrap: wrap; }
+  .picker-actions .mini, .picker-quick .mini, .model-actions .mini { flex: 0 1 auto; }
+  .pchip { padding: 5px 9px; }
+  /* 420px 下 chip 的上下 padding 变成 5px，折叠态的单行高度也要跟着改，否则会裁出半截 chip */
+  .picker-list { --pchip-h: calc(var(--fs-sm) * 1.55 + 12px); }
+  .pchip-name { max-width: 120px; }
+  .mchip-name { max-width: 120px; }
+  .tabs { display: flex; width: 100%; }
+  .tab { flex: 1 1 0; text-align: center; padding: 7px var(--sp-2); }
+  .chips .chip { flex: 1 1 calc(50% - var(--sp-2)); justify-content: space-between; }
+  .detail-meta .m { flex-basis: 100%; }
+  .detail-meta b { max-width: 100%; }
+  .history-tbl th.col-actions, .history-tbl td.col-actions { white-space: normal; }
+  /* 超窄屏：完成时间用更小的字号 + 更窄的内边距，避免被截成「2026-12-18 00:0…」 */
+  .history-tbl th.col-check, .history-tbl td.col-check { width: 8%; }
+  .history-tbl th.col-time, .history-tbl td.col-time { width: 35%; }
+  .history-tbl th.col-sum, .history-tbl td.col-sum { width: 29%; }
+  .history-tbl th.col-actions, .history-tbl td.col-actions { width: 28%; }
+  .history-tbl td.time { font-size: var(--fs-xs); padding-left: 6px; padding-right: 6px; }
+  td.actions .mini { padding: 4px 8px; }
+  td.actions .mini + .mini { margin-left: 4px; }
+  .a-proto, .a-code, .a-lat { min-width: 0; }
 }
 
 /* ---- 减少动效 ---- */

@@ -523,8 +523,15 @@ test("mode 校验：selected / representative / 缺省与 null，非法值 400 �
   // ---- mode: "selected" ----
   let started = await postCheck(service.url, { mode: "selected" });
   assert.equal(started.status, 202);
-  // 202 body 追加 models（未指定模型过滤时为 null）与 timeoutMs（服务默认 30000）
-  assert.deepEqual(started.body, { started: true, selected: null, mode: "selected", models: null, timeoutMs: 30000 });
+  // 202 body 追加 models（未指定模型过滤时为 null）、providerScope（未按模型过滤时为 null）与 timeoutMs（服务默认 30000）
+  assert.deepEqual(started.body, {
+    started: true,
+    selected: null,
+    mode: "selected",
+    models: null,
+    providerScope: null,
+    timeoutMs: 30000,
+  });
   state = await waitForFinish(service.url);
   assert.equal(state.mode, "selected", "state.mode 应记下本次粒度");
   assert.equal(state.error, "");
@@ -542,6 +549,7 @@ test("mode 校验：selected / representative / 缺省与 null，非法值 400 �
     selected: null,
     mode: "representative",
     models: null,
+    providerScope: null,
     timeoutMs: 30000,
   });
   state = await waitForFinish(service.url);
@@ -560,7 +568,14 @@ test("mode 校验：selected / representative / 缺省与 null，非法值 400 �
   // ---- selected + providers 子集：两者同时生效 ----
   started = await postCheck(service.url, { mode: "selected", providers: ["p1"] });
   assert.equal(started.status, 202);
-  assert.deepEqual(started.body, { started: true, selected: ["p1"], mode: "selected", models: null, timeoutMs: 30000 });
+  assert.deepEqual(started.body, {
+    started: true,
+    selected: ["p1"],
+    mode: "selected",
+    models: null,
+    providerScope: null,
+    timeoutMs: 30000,
+  });
   state = await waitForFinish(service.url);
   assert.equal(state.mode, "selected");
   assert.deepEqual(state.selected, ["p1"]);

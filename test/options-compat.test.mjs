@@ -348,7 +348,7 @@ test("单元：gatewayVersion 读 gateway.json 的 version（trim，缺失 / 非
   assert.equal(gatewayVersion(broken), "", "gateway.json 不是合法 JSON 应为空串");
 });
 
-test("单元：parseCheckBody 校验顺序 mode → timeoutMs → providers → models", () => {
+test("单元：parseCheckBody 校验顺序 mode → timeoutMs → providerScope → providers → models", () => {
   // 空 / 空白 / null / {} 都按缺省处理
   for (const raw of ["", "   ", "null", "{}"]) {
     assert.deepEqual(parseCheckBody(raw), {
@@ -356,6 +356,7 @@ test("单元：parseCheckBody 校验顺序 mode → timeoutMs → providers → 
       providers: null,
       mode: "representative",
       timeoutMs: null,
+      providerScope: null,
       models: null,
     });
   }
@@ -364,6 +365,11 @@ test("单元：parseCheckBody 校验顺序 mode → timeoutMs → providers → 
   assert.equal(parseCheckBody(JSON.stringify({ timeoutMs: 15000 })).timeoutMs, 15000);
   assert.deepEqual(parseCheckBody(JSON.stringify({ models: ["a/b"] })).models, ["a/b"]);
   assert.deepEqual(parseCheckBody(JSON.stringify({ models: null })).models, null, "models:null 表示不过滤");
+  // providerScope 缺省 / null → null（不启用模型来源范围语义）
+  assert.equal(parseCheckBody(JSON.stringify({ mode: "selected" })).providerScope, null);
+  assert.equal(parseCheckBody(JSON.stringify({ providerScope: null })).providerScope, null);
+  assert.equal(parseCheckBody(JSON.stringify({ providerScope: "all" })).providerScope, "all");
+  assert.equal(parseCheckBody(JSON.stringify({ providerScope: "enabled" })).providerScope, "enabled");
 
   // mode 非法
   assert.equal(parseCheckBody(JSON.stringify({ mode: "bad" })).error, "bad_request");
@@ -646,6 +652,7 @@ test("指定模型：只探测指定模型，state / 202 / 结果 / 网关请求
     selected: ["mock-ok"],
     mode: "selected",
     models: ["mock-ok/chat-mini"],
+    providerScope: null,
     timeoutMs: 30000,
   });
 
@@ -969,6 +976,7 @@ test("指定模型的历史：记录带 modelFilter / timeoutMs，摘要不含 r
     "id",
     "mode",
     "modelFilter",
+    "providerScope",
     "scope",
     "selected",
     "startedAt",
@@ -976,6 +984,7 @@ test("指定模型的历史：记录带 modelFilter / timeoutMs，摘要不含 r
     "timeoutMs",
     "total",
   ]);
+  assert.equal(item.providerScope, null, "未传 providerScope 时摘要里应为 null");
   assert.deepEqual(item.modelFilter, ["mock-a/m1", "mock-a/m2"]);
   assert.equal(item.timeoutMs, 15000);
   assert.equal(item.mode, "selected");
@@ -1463,7 +1472,7 @@ test("前端静态检查（超时下拉与指定模型）：超时下拉 / 刷�
   assert.match(toggle, /^<button[^>]*type="button"/, "#model-toggle 应是按钮");
   assert.ok(toggle.includes('aria-expanded="false"'), "#model-toggle 初始应 aria-expanded=false");
   assert.ok(toggle.includes('aria-controls="model-panel"'), "#model-toggle 应指向 #model-panel");
-  assert.ok(toggle.includes("指定模型（可选）"), "#model-toggle 初始文案应为「指定模型（可选）」");
+  assert.ok(toggle.includes("自定义模型检测（可选）"), "#model-toggle 初始文案应为「自定义模型检测（可选）」");
 
   const panelStart = html.indexOf('id="model-panel"');
   assert.notEqual(panelStart, -1, "index.html 应有 #model-panel");

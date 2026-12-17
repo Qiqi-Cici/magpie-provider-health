@@ -275,12 +275,13 @@ test("自定义选择：只检测选中的供应商，按 providers.json 顺序�
   });
   assert.equal(started.status, 202);
   // 缺省 mode 保持向后兼容行为（representative），202 里回显实际采用的粒度
-  // 202 body 带 models（未指定模型过滤时为 null）与 timeoutMs（服务默认 30000）
+  // 202 body 带 models（未指定模型过滤时为 null）、providerScope（未按模型过滤时为 null）与 timeoutMs（服务默认 30000）
   assert.deepEqual(started.body, {
     started: true,
     selected: ["mock-ok", "mock-500"],
     mode: "representative",
     models: null,
+    providerScope: null,
     timeoutMs: 30000,
   });
 
@@ -403,6 +404,7 @@ test("回归：无 body、{}、providers:null 都按全量检测执行", async (
       selected: null,
       mode: "representative",
       models: null,
+      providerScope: null,
       timeoutMs: 30000,
     });
 
@@ -1054,19 +1056,20 @@ test("文档一致性：版本号 0.1.0、CHANGELOG 单一初始发布段、READ
     assert.ok(text.includes('<img src="docs/preview.svg"'), `${name} 应以内嵌图片引用 docs/preview.svg`);
     assert.ok(text.includes('<img src="docs/history.svg"'), `${name} 应以内嵌图片引用 docs/history.svg`);
     assert.ok(!text.includes("preview.png"), `${name} 不应再引用已删除的 docs/preview.png`);
-    // 目录树列出 5 个测试文件与两张 SVG
+    // 目录树列出 6 个测试文件与两张 SVG
     for (const f of [
       "test/plugin.test.mjs",
       "test/features.test.mjs",
       "test/protocols.test.mjs",
       "test/selected-models.test.mjs",
       "test/options-compat.test.mjs",
+      "test/recovery-scope.test.mjs",
       "docs/preview.svg",
       "docs/history.svg",
     ]) {
       assert.ok(text.includes(f), `${name} 的目录树应列出 ${f}`);
     }
-    assert.ok(text.includes("113"), `${name} 应写明 113 个用例`);
+    assert.ok(text.includes("132"), `${name} 应写明 132 个用例`);
   }
   // 两张 SVG 真实存在、纯文本、无脚本 / 外链 / 位图；docs/ 下只有这两张图
   for (const f of ["docs/preview.svg", "docs/history.svg"]) {

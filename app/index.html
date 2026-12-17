@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>供应商体检</title>
+  <!-- 空 favicon：避免浏览器请求 /favicon.ico 产生 404 噪音 -->
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -24,7 +26,7 @@
     <section class="card picker" id="picker" aria-label="检测范围">
       <div class="picker-head">
         <div class="picker-title">
-          <h2>检测范围 / 自定义供应商</h2>
+          <h2>检测范围</h2>
           <span class="picker-count" id="pick-count">已选 0 / 共 0</span>
         </div>
         <div class="picker-actions">
@@ -36,17 +38,34 @@
           <button id="refresh-models" class="mini" type="button" title="重新读取网关模型列表（/v1/models），更新每个供应商的可选模型">刷新模型</button>
         </div>
       </div>
-      <div class="picker-list" id="picker-list"></div>
-      <button id="model-toggle" class="model-toggle" type="button" aria-expanded="false" aria-controls="model-panel">指定模型（可选）</button>
-      <div class="model-panel" id="model-panel" hidden>
-        <div class="model-tools">
-          <input id="model-search" class="search-input model-search" type="search" placeholder="搜索模型名或供应商" aria-label="搜索模型名或供应商" autocomplete="off" spellcheck="false">
-          <button id="model-all" class="mini" type="button" title="勾选当前列表里能测的模型">全选可见</button>
-          <button id="model-none" class="mini" type="button" title="清空已指定的模型">清空</button>
-          <span class="model-count-tip" id="model-count">未指定：将检测所选供应商的全部已勾选模型</span>
+
+      <section class="picker-block" aria-label="供应商范围">
+        <h3 class="block-title">供应商范围</h3>
+        <div class="picker-list collapsed" id="picker-list"></div>
+        <button id="picker-toggle" class="picker-toggle" type="button" aria-expanded="false" aria-controls="picker-list" hidden>展开全部</button>
+        <p class="pick-note" id="pick-note" hidden></p>
+      </section>
+
+      <section class="picker-block" aria-label="自定义模型检测">
+        <h3 class="block-title">自定义模型检测</h3>
+        <button id="model-toggle" class="model-toggle" type="button" aria-expanded="false" aria-controls="model-panel">自定义模型检测（可选）</button>
+        <div class="model-panel" id="model-panel" hidden>
+          <div class="model-tools">
+            <div class="segmented model-scope" id="model-scope-group" role="group" aria-label="模型来源范围">
+              <button id="model-scope-all" class="seg active" type="button" aria-pressed="true" title="列出全部供应商在网关里的模型（含已停用供应商）">不限供应商</button>
+              <button id="model-scope-on" class="seg" type="button" aria-pressed="false" title="只列出未停用供应商在网关里的模型">启用的供应商</button>
+            </div>
+            <input id="model-search" class="search-input model-search" type="search" placeholder="搜索模型名或供应商，如 gpt-6.1-sol" aria-label="搜索模型名或供应商" autocomplete="off" spellcheck="false">
+            <div class="model-actions">
+              <button id="model-all" class="mini" type="button" title="勾选当前列表里能测的模型">全选可见</button>
+              <button id="model-none" class="mini" type="button" title="清空已指定的模型">清空</button>
+            </div>
+            <span class="model-count-tip" id="model-count">未指定：将检测所选供应商的全部已勾选模型</span>
+          </div>
+          <div class="model-list" id="model-list"></div>
         </div>
-        <div class="model-list" id="model-list"></div>
-      </div>
+      </section>
+
       <div class="modebar">
         <span class="modebar-label">检测粒度</span>
         <div class="segmented" id="mode-group" role="group" aria-label="检测粒度">
@@ -54,7 +73,7 @@
           <button id="mode-rep" class="seg" type="button" aria-pressed="false" title="每个供应商只测 1 个最便宜的代表模型，快且省">快速：每供应商 1 个</button>
         </div>
         <label class="timeout" title="单个模型单次协议尝试的超时；模型类失败触发协议回退时可能多次叠加">
-          <span class="modebar-label">超时</span>
+          <span class="modebar-label">单模型超时</span>
           <select id="timeout-select" class="timeout-select" aria-label="单模型超时时间">
             <option value="10000">10 秒</option>
             <option value="30000" selected>30 秒</option>

@@ -2,7 +2,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1000" width="1080" height="1000" role="img"
      aria-label="供应商体检界面示意图：检测范围面板、汇总卡片、搜索框与按供应商分组的结果表格" font-family="Inter, 'Segoe UI', 'Microsoft YaHei', 'Noto Sans SC', sans-serif">
   <title>供应商体检 · 主界面示意</title>
-  <desc>magpie 插件「供应商体检」的深色主题界面示意图，包含检测范围面板、检测粒度与超时选择、五张汇总卡片、模糊搜索框，以及按供应商分组、可展开模型明细与逐次尝试的结果表格。</desc>
+  <desc>magpie 插件「供应商体检」的深色主题界面示意图，包含检测范围面板（供应商范围 / 自定义模型检测与模型来源范围 / 检测粒度与超时）、五张汇总卡片、模糊搜索框，以及按供应商分组、可展开模型明细与逐次尝试的结果表格。</desc>
 
   <defs>
     <radialGradient id="glow" cx="50%" cy="0%" r="72%">
@@ -46,8 +46,8 @@
   <!-- ===================== 检测范围面板 ===================== -->
   <rect x="28" y="88" width="1024" height="232" rx="14" fill="#161a21" stroke="#262c37"/>
   <g clip-path="url(#clip-picker)">
-    <text x="48" y="116" font-size="13" font-weight="650">检测范围 / 自定义供应商</text>
-    <text x="206" y="116" font-size="12" class="muted">已选 8 / 共 9</text>
+    <text x="48" y="116" font-size="13" font-weight="650">检测范围</text>
+    <text x="112" y="116" font-size="12" class="muted">已选 8 / 共 9</text>
 
     <!-- 面板右上角按钮 -->
     <g>
@@ -60,6 +60,9 @@
       <rect x="960" y="102" width="72" height="24" rx="8" fill="#1b2029" stroke="#262c37"/>
       <text x="996" y="118" class="btn-label" text-anchor="middle">刷新模型</text>
     </g>
+
+    <!-- 供应商范围：区块小标题 -->
+    <text x="48" y="133" font-size="10" font-weight="650" letter-spacing="0.6" class="muted">供应商范围</text>
 
     <!-- 供应商 chip：第一行 -->
     <g>
@@ -134,11 +137,20 @@
         <rect x="0" y="0" width="13" height="13" rx="3" fill="#1b2029" stroke="#333b49"/>
       </g>
       <text x="437" y="193" font-size="12" class="muted">示例备用站</text>
+
+      <!-- 供应商 chips 的展开 / 收起 -->
+      <text x="518" y="193" font-size="11" font-weight="600" class="accent">展开全部 9 个 ▾</text>
     </g>
 
-    <!-- 指定模型折叠按钮 -->
-    <rect x="48" y="212" width="170" height="24" rx="8" fill="#1b2029" stroke="#262c37"/>
-    <text x="133" y="228" class="btn-label muted" text-anchor="middle">▸ 指定模型（可选）</text>
+    <!-- 自定义模型检测折叠按钮 + 模型来源范围分段 -->
+    <rect x="48" y="212" width="196" height="24" rx="8" fill="#1b2029" stroke="#262c37"/>
+    <text x="146" y="228" class="btn-label muted" text-anchor="middle">▸ 自定义模型检测（可选）</text>
+
+    <rect x="256" y="212" width="196" height="24" rx="8" fill="#1b2029" stroke="#262c37"/>
+    <rect x="259" y="215" width="78" height="18" rx="6" fill="#161a21"/>
+    <text x="298" y="228" font-size="11" font-weight="600" text-anchor="middle">不限供应商</text>
+    <text x="407" y="228" font-size="11" font-weight="600" class="muted" text-anchor="middle">启用的供应商</text>
+    <text x="464" y="228" font-size="11" class="muted">模型来源范围</text>
 
     <!-- 检测粒度 + 超时 -->
     <text x="48" y="269" class="h muted">检测粒度</text>
@@ -147,9 +159,9 @@
     <text x="171" y="267" font-size="12" font-weight="600" text-anchor="middle">逐个检测所选模型</text>
     <text x="303" y="267" font-size="12" font-weight="600" class="muted" text-anchor="middle">快速：每供应商 1 个</text>
 
-    <text x="918" y="269" class="h muted">超时</text>
-    <rect x="956" y="248" width="76" height="30" rx="8" fill="#1b2029" stroke="#262c37"/>
-    <text x="975" y="267" font-size="12" font-weight="600">30 秒</text>
+    <text x="900" y="269" class="h muted">单模型超时</text>
+    <rect x="968" y="248" width="64" height="30" rx="8" fill="#1b2029" stroke="#262c37"/>
+    <text x="982" y="267" font-size="12" font-weight="600">30 秒</text>
     <path d="M1015 260 l4 5 l4 -5" fill="none" stroke="#8a93a6" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
 
     <!-- 提示行 -->
