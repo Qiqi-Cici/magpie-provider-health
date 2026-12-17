@@ -1,0 +1,11 @@
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+.tmp*
+
+# 本地环境与工具目录
+.env
+.env.*
+.workbuddy-ai/
+coverage/

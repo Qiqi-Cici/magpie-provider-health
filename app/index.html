@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>供应商体检</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="wrap">
+    <header class="top">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">
+          <svg viewBox="0 0 64 64" width="36" height="36"><rect width="64" height="64" rx="15" fill="#111214"/><path d="M8 34h12l5-13 8 26 6-18 4 5h13" fill="none" stroke="#5b8cff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <div class="brand-text">
+          <h1 id="title">供应商体检</h1>
+          <p class="sub" id="sub">逐个检测供应商里你勾选的模型：自动选协议、逐模型探测，告诉你哪些现在真的可用。</p>
+        </div>
+      </div>
+      <button id="run" class="run" type="button">一键检测</button>
+    </header>
+
+    <section class="card picker" id="picker" aria-label="检测范围">
+      <div class="picker-head">
+        <div class="picker-title">
+          <h2>检测范围 / 自定义供应商</h2>
+          <span class="picker-count" id="pick-count">已选 0 / 共 0</span>
+        </div>
+        <div class="picker-actions">
+          <div class="picker-quick" role="group" aria-label="快速选择">
+            <button id="pick-all" class="mini" type="button">全选</button>
+            <button id="pick-on" class="mini" type="button">仅启用</button>
+            <button id="pick-none" class="mini" type="button">清空</button>
+          </div>
+          <button id="refresh-models" class="mini" type="button" title="重新读取网关模型列表（/v1/models），更新每个供应商的可选模型">刷新模型</button>
+        </div>
+      </div>
+      <div class="picker-list" id="picker-list"></div>
+      <button id="model-toggle" class="model-toggle" type="button" aria-expanded="false" aria-controls="model-panel">指定模型（可选）</button>
+      <div class="model-panel" id="model-panel" hidden>
+        <div class="model-tools">
+          <input id="model-search" class="search-input model-search" type="search" placeholder="搜索模型名或供应商" aria-label="搜索模型名或供应商" autocomplete="off" spellcheck="false">
+          <button id="model-all" class="mini" type="button" title="勾选当前列表里能测的模型">全选可见</button>
+          <button id="model-none" class="mini" type="button" title="清空已指定的模型">清空</button>
+          <span class="model-count-tip" id="model-count">未指定：将检测所选供应商的全部已勾选模型</span>
+        </div>
+        <div class="model-list" id="model-list"></div>
+      </div>
+      <div class="modebar">
+        <span class="modebar-label">检测粒度</span>
+        <div class="segmented" id="mode-group" role="group" aria-label="检测粒度">
+          <button id="mode-selected" class="seg active" type="button" aria-pressed="true" title="逐个检测每个供应商里已勾选（对 Agent 可见）的模型">逐个检测所选模型</button>
+          <button id="mode-rep" class="seg" type="button" aria-pressed="false" title="每个供应商只测 1 个最便宜的代表模型，快且省">快速：每供应商 1 个</button>
+        </div>
+        <label class="timeout" title="单个模型单次协议尝试的超时；模型类失败触发协议回退时可能多次叠加">
+          <span class="modebar-label">超时</span>
+          <select id="timeout-select" class="timeout-select" aria-label="单模型超时时间">
+            <option value="10000">10 秒</option>
+            <option value="30000" selected>30 秒</option>
+            <option value="60000">60 秒</option>
+            <option value="90000">90 秒</option>
+          </select>
+        </label>
+      </div>
+      <p class="mode-hint" id="mode-hint"></p>
+      <p class="picker-hint" id="picker-hint" hidden></p>
+    </section>
+
+    <div class="tabs" role="tablist" aria-label="视图">
+      <button id="tab-run" class="tab active" type="button" role="tab" aria-selected="true">本次结果</button>
+      <button id="tab-history" class="tab" type="button" role="tab" aria-selected="false">检测记录 (0)</button>
+    </div>
+
+    <section class="panel" id="panel-run" role="tabpanel" aria-labelledby="tab-run">
+      <section class="chips" id="chips" role="group" aria-label="按状态筛选结果" hidden>
+        <button type="button" class="chip" data-filter="all" aria-pressed="true" title="点击查看全部供应商">
+          <b id="c-total">0</b><span>供应商</span>
+        </button>
+        <button type="button" class="chip ok" data-filter="ok" aria-pressed="false" title="点击只看可用的供应商">
+          <b id="c-ok">0</b><span>可用</span>
+        </button>
+        <button type="button" class="chip partial" data-filter="partial" aria-pressed="false" title="点击只看部分模型可用的供应商">
+          <b id="c-partial">0</b><span>部分可用</span>
+        </button>
+        <button type="button" class="chip bad" data-filter="bad" aria-pressed="false" title="点击只看异常的供应商">
+          <b id="c-bad">0</b><span>异常</span>
+        </button>
+        <button type="button" class="chip idle" data-filter="idle" aria-pressed="false" title="点击只看停用 / 无模型的供应商">
+          <b id="c-idle">0</b><span>停用 / 无模型</span>
+        </button>
+      </section>
+
+      <div class="searchbar" id="run-searchbar" hidden>
+        <span class="search-icon" aria-hidden="true">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.6" cy="6.6" r="4.3"/><path d="M9.9 9.9 13.5 13.5"/></svg>
+        </span>
+        <input id="run-search" class="search-input" type="search" placeholder="搜索供应商或模型（支持模糊匹配）" aria-label="搜索供应商或模型" autocomplete="off" spellcheck="false">
+        <button id="run-search-clear" class="search-clear" type="button" aria-label="清空搜索" title="清空搜索" hidden>×</button>
+      </div>
+
+      <div class="progress" id="progress" hidden>
+        <div class="bar"><i id="bar-fill"></i></div>
+        <span id="progress-text">检测中…</span>
+      </div>
+
+      <p class="banner" id="banner" hidden></p>
+
+      <section class="card">
+        <table class="result-tbl" id="tbl" hidden>
+          <thead>
+            <tr>
+              <th class="c-exp"><span class="sr-only">展开明细</span></th>
+              <th class="c-name">供应商</th>
+              <th class="c-model">模型</th>
+              <th class="c-status">状态</th>
+              <th class="c-lat">延迟</th>
+              <th class="c-detail">详情</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+        <div class="empty filter-empty" id="filter-empty" hidden>
+          <p class="filter-empty-text" id="filter-empty-text" role="status">没有符合筛选条件的供应商。</p>
+          <button id="filter-empty-reset" class="mini" type="button">查看全部</button>
+        </div>
+        <div class="empty" id="empty">还没有检测结果。点击右上角「一键检测」开始。</div>
+      </section>
+
+      <footer class="foot" id="foot"></footer>
+    </section>
+
+    <section class="panel" id="panel-history" role="tabpanel" aria-labelledby="tab-history" hidden>
+      <div id="history-list-view">
+        <h2 class="sr-only">检测历史</h2>
+        <div class="history-bar">
+          <span class="history-note" id="history-note"></span>
+          <div class="history-actions">
+            <span class="sel-count" id="history-selected">已选 0 条</span>
+            <button id="history-bulk" class="mini danger" type="button" disabled>删除所选 (0)</button>
+            <button id="history-clear" class="mini danger" type="button">清空历史</button>
+          </div>
+        </div>
+        <p class="banner" id="history-error" hidden></p>
+        <section class="card">
+          <table class="history-tbl" id="history-tbl" hidden>
+            <thead>
+              <tr>
+                <th class="col-check"><input id="history-check-all" type="checkbox" aria-label="全选检测记录"></th>
+                <th class="col-time">完成时间</th>
+                <th class="col-scope">范围</th>
+                <th class="col-sum">汇总</th>
+                <th class="col-actions">操作</th>
+              </tr>
+            </thead>
+            <tbody id="history-tbody"></tbody>
+          </table>
+          <div class="empty" id="history-empty">还没有检测记录。</div>
+        </section>
+      </div>
+
+      <div id="history-detail-view" hidden>
+        <div class="detail-head">
+          <button id="history-back" class="link" type="button">← 返回检测记录</button>
+          <button id="detail-delete" class="mini danger" type="button">删除这条记录</button>
+        </div>
+        <div class="detail-meta" id="detail-meta"></div>
+        <section class="chips" id="d-chips" role="group" aria-label="按状态筛选这条记录" hidden>
+          <button type="button" class="chip" data-filter="all" aria-pressed="true" title="点击查看这条记录的全部供应商">
+            <b id="d-total">0</b><span>供应商</span>
+          </button>
+          <button type="button" class="chip ok" data-filter="ok" aria-pressed="false" title="点击只看这条记录里可用的供应商">
+            <b id="d-ok">0</b><span>可用</span>
+          </button>
+          <button type="button" class="chip partial" data-filter="partial" aria-pressed="false" title="点击只看这条记录里部分模型可用的供应商">
+            <b id="d-partial">0</b><span>部分可用</span>
+          </button>
+          <button type="button" class="chip bad" data-filter="bad" aria-pressed="false" title="点击只看这条记录里异常的供应商">
+            <b id="d-bad">0</b><span>异常</span>
+          </button>
+          <button type="button" class="chip idle" data-filter="idle" aria-pressed="false" title="点击只看这条记录里停用 / 无模型的供应商">
+            <b id="d-idle">0</b><span>停用 / 无模型</span>
+          </button>
+        </section>
+        <div class="filterbar" id="detail-filters" hidden>
+          <span class="filter-label">结果筛选</span>
+          <div class="segmented" role="group" aria-label="结果筛选">
+            <button id="filter-all" class="seg active" type="button" aria-pressed="true">全部</button>
+            <button id="filter-ok" class="seg" type="button" aria-pressed="false">仅可用</button>
+            <button id="filter-partial" class="seg" type="button" aria-pressed="false">仅部分可用</button>
+            <button id="filter-bad" class="seg" type="button" aria-pressed="false">仅异常</button>
+            <button id="filter-idle" class="seg" type="button" aria-pressed="false">仅停用</button>
+          </div>
+        </div>
+        <div class="searchbar detail-searchbar" id="detail-searchbar" hidden>
+          <span class="search-icon" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.6" cy="6.6" r="4.3"/><path d="M9.9 9.9 13.5 13.5"/></svg>
+          </span>
+          <input id="detail-search" class="search-input" type="search" placeholder="搜索供应商或模型（支持模糊匹配）" aria-label="搜索供应商或模型" autocomplete="off" spellcheck="false">
+          <button id="detail-search-clear" class="search-clear" type="button" aria-label="清空搜索" title="清空搜索" hidden>×</button>
+        </div>
+        <p class="banner" id="d-banner" hidden></p>
+        <section class="card">
+          <table class="result-tbl" id="d-tbl" hidden>
+            <thead>
+              <tr>
+                <th class="c-exp"><span class="sr-only">展开明细</span></th>
+                <th class="c-name">供应商</th>
+                <th class="c-model">模型</th>
+                <th class="c-status">状态</th>
+                <th class="c-lat">延迟</th>
+                <th class="c-detail">详情</th>
+              </tr>
+            </thead>
+            <tbody id="d-tbody"></tbody>
+          </table>
+          <div class="empty" id="d-empty" hidden>这条记录里没有结果。</div>
+          <div class="empty" id="d-noresult" hidden>该筛选下没有记录。</div>
+        </section>
+      </div>
+    </section>
+  </main>
+  <script src="app.js" defer></script>
+</body>
+</html>

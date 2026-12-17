@@ -1,0 +1,72 @@
+{
+  "name": "magpie-provider-health",
+  "version": "0.1.0",
+  "description": "Magpie plugin: checks every provider across multiple protocols (Chat / Responses / Messages / Gemini / Embeddings) with automatic fallback, probing each selected model of a provider (or one representative model in quick mode, or only the models you pick by hand), preferring the protocol configured by the provider's baseAPI, with a configurable per-model timeout (page dropdown, plugin option timeoutMs, per-check override), fine-grained status classification, per-model details, a local check history with per-attempt traces and bulk delete, and tolerance for several magpie versions (provider config shapes, baseAPI aliases, gateway version shown in the footer).",
+  "type": "module",
+  "main": "./index.mjs",
+  "files": [
+    "index.mjs",
+    "lib",
+    "page",
+    "app",
+    "docs",
+    "test",
+    "README.md",
+    "README.en.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": [
+    "magpie",
+    "magpie-plugin",
+    "magpie-page",
+    "opencode",
+    "opencode-plugin",
+    "provider-health",
+    "provider-check",
+    "llm"
+  ],
+  "license": "MIT",
+  "author": "Qiqi-Cici",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Qiqi-Cici/magpie-provider-health.git"
+  },
+  "homepage": "https://github.com/Qiqi-Cici/magpie-provider-health#readme",
+  "bugs": {
+    "url": "https://github.com/Qiqi-Cici/magpie-provider-health/issues"
+  },
+  "engines": {
+    "magpie": ">=0.1.1340",
+    "node": ">=20"
+  },
+  "magpie": {
+    "name": "供应商体检",
+    "summary": {
+      "en": "Check every provider by probing each model you selected in Magpie (only the models visible to the agent, never the full catalogue) — or switch to quick mode for one representative model per provider, or hand-pick the exact models to probe. Multi-protocol probing (Chat / Responses / Messages / Gemini / Embeddings) with automatic fallback, preferring the protocol configured by the provider's baseAPI; provider rows roll up their models into a partial status when only some are usable; a per-model timeout you can pick on the page (10 / 30 / 60 / 90 s) or set as the default with the timeoutMs option; fine-grained statuses (key, quota, rate limit, region, account risk, upstream, latency), custom provider selection, a refresh-models button, fuzzy search over providers and models, a local check history with nested per-model results, per-attempt traces, filters and bulk delete, and tolerance for several magpie versions (provider config shapes, baseAPI aliases, gateway version in the footer).",
+      "zh": "逐个检测供应商里你在 Magpie 中勾选的模型（只测 Agent 可见的模型，不测未勾选的全量目录），也可切到快速模式每供应商只测 1 个代表模型，或手动指定要测的模型；自动在 Chat / Responses / Messages / Gemini / Embeddings 之间回退探测，并优先使用供应商配置的 baseAPI 对应协议。结果按供应商分组汇总（部分模型可用时为「部分可用」），可展开查看每个模型的状态 / 协议 / 延迟 / 逐次尝试；细分状态（密钥失效、余额不足、限流、地区受限、账号受限、上游故障与延迟），可自定义选择供应商、随时刷新模型列表，单模型超时可在页面上选（10 / 30 / 60 / 90 秒）或由 timeoutMs 选项设定默认值，结果支持模糊搜索供应商与模型，并保留检测记录（嵌套模型明细、逐次尝试轨迹、筛选）与批量删除；兼容多个 magpie 版本的配置形态（baseAPI 别名、多种 providers.json 结构），页脚显示 magpie 版本便于排查。"
+    },
+    "page": {
+      "title": "Provider Health",
+      "titles": {
+        "en": "Provider Health",
+        "zh": "供应商体检",
+        "zh-TW": "供應商體檢"
+      },
+      "file": "page/index.html",
+      "icon": "page/icon.svg",
+      "service": {
+        "port": 3498,
+        "option": "port"
+      }
+    },
+    "options": {
+      "port": 3498,
+      "timeoutMs": 30000
+    },
+    "permissions": []
+  }
+}
