@@ -1308,18 +1308,20 @@ test("文档一致性（中断恢复 / 模型范围 / 布局）：两份 README�
     assert.ok(en.includes(needle), `README.en.md 缺少说明「${needle}」`);
   }
 
-  // ---- CHANGELOG：0.1.0 初始发布段里要有这一批改动（其上只有 0.1.1 介绍精简段）----
+  // ---- CHANGELOG：0.1.0 初始发布段里要有这一批改动（其上依次是 0.1.1 介绍精简段与 0.1.2 截图刷新段）----
   const start = changelog.indexOf("## [0.1.0]");
   assert.notEqual(start, -1, "CHANGELOG 缺少 0.1.0 段落");
-  assert.match(changelog, /^## \[0\.1\.1\] - 2026-12-18$/m, "最上面的版本段应为 ## [0.1.1] - 2026-12-18");
+  assert.match(changelog, /^## \[0\.1\.2\] - 2026-12-18$/m, "最上面的版本段应为 ## [0.1.2] - 2026-12-18");
+  assert.match(changelog, /^## \[0\.1\.1\] - 2026-12-18$/m, "0.1.1 段应顶格为 ## [0.1.1] - 2026-12-18");
   assert.ok(
-    changelog.indexOf("## [0.1.1]") < start,
-    "0.1.1 段应在 0.1.0 段之上",
+    changelog.indexOf("## [0.1.2]") < changelog.indexOf("## [0.1.1]") &&
+      changelog.indexOf("## [0.1.1]") < start,
+    "版本段顺序应为 0.1.2 → 0.1.1 → 0.1.0",
   );
   assert.equal(
     (changelog.match(/^## \[/gm) || []).length,
-    2,
-    "CHANGELOG 版本段应为 2 个（0.1.1 介绍精简 + 0.1.0 初始发布段）",
+    3,
+    "CHANGELOG 版本段应为 3 个（0.1.2 截图刷新 + 0.1.1 介绍精简 + 0.1.0 初始发布段）",
   );
   const next = changelog.indexOf("## [", start + 1);
   const section = next === -1 ? changelog.slice(start) : changelog.slice(start, next);

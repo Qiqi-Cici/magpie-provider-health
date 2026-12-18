@@ -1747,23 +1747,25 @@ test("前端样式（partial 与模型子行）：partial 色系、粒度控件�
 // ============================================================
 // 9. 文档一致性（逐个检测所选模型 / partial / baseAPI）
 // ============================================================
-test("文档一致性（逐个检测 / partial / baseAPI）：版本号 0.1.1、CHANGELOG 0.1.1 与 0.1.0 两段并存与两份 README 关键词齐备", () => {
+test("文档一致性（逐个检测 / partial / baseAPI）：版本号 0.1.2、CHANGELOG 0.1.2 / 0.1.1 / 0.1.0 三段并存与两份 README 关键词齐备", () => {
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   const changelog = readFileSync(join(ROOT, "CHANGELOG.md"), "utf8");
   const zh = readFileSync(join(ROOT, "README.md"), "utf8");
   const en = readFileSync(join(ROOT, "README.en.md"), "utf8");
 
-  assert.equal(pkg.version, "0.1.1", "package.json 版本号应为 0.1.1");
+  assert.equal(pkg.version, "0.1.2", "package.json 版本号应为 0.1.2");
   assert.match(changelog, /## \[0\.1\.0\] - 2026-12-17/, "CHANGELOG 应保留 [0.1.0] - 2026-12-17 历史段");
-  assert.match(changelog, /^## \[0\.1\.1\] - 2026-12-18$/m, "最上面的版本段应为 ## [0.1.1] - 2026-12-18");
+  assert.match(changelog, /^## \[0\.1\.2\] - 2026-12-18$/m, "最上面的版本段应为 ## [0.1.2] - 2026-12-18");
+  assert.match(changelog, /^## \[0\.1\.1\] - 2026-12-18$/m, "0.1.1 段应顶格为 ## [0.1.1] - 2026-12-18");
   assert.ok(
-    changelog.indexOf("## [0.1.1]") < changelog.indexOf("## [0.1.0]"),
-    "0.1.1 段应在 0.1.0 段之上",
+    changelog.indexOf("## [0.1.2]") < changelog.indexOf("## [0.1.1]") &&
+      changelog.indexOf("## [0.1.1]") < changelog.indexOf("## [0.1.0]"),
+    "版本段顺序应为 0.1.2 → 0.1.1 → 0.1.0",
   );
   assert.equal(
     (changelog.match(/^## \[/gm) || []).length,
-    2,
-    "CHANGELOG 版本段应为 2 个（0.1.1 介绍精简 + 0.1.0 初始发布段）",
+    3,
+    "CHANGELOG 版本段应为 3 个（0.1.2 截图刷新 + 0.1.1 介绍精简 + 0.1.0 初始发布段）",
   );
 
   // 0.1.0 段落（初始发布段）覆盖这一组改动

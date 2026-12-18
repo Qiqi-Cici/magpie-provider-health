@@ -1,6 +1,6 @@
 {
   "name": "magpie-provider-health",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Magpie 供应商体检插件：一键检测各供应商已选模型此刻是否真的可用，支持多协议自动回退、自定义模型、保存检测设置与检测记录。",
   "type": "module",
   "main": "./index.mjs",

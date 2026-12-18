@@ -3,6 +3,12 @@
 All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.1.2] - 2026-12-18
+
+### Changed
+
+- **Refreshed check-records illustration**: `docs/history.svg` was redrawn to match the refreshed UI (gradient logo header, pill tabs, record list with dotted summary badges and row actions, detail view with metadata card, five summary cards, filter/search bar, model sub-rows and nested attempts). Published so the npm package page and tarball ship the updated README screenshot.
+
 ## [0.1.1] - 2026-12-18
 
 ### Changed

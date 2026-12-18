@@ -915,9 +915,9 @@ test("前端静态检查：app.js 语法通过、无弹窗、无 innerHTML 注�
 // ============================================================
 // 6. 文档一致性
 // ============================================================
-test("文档一致性：版本号 0.1.1、CHANGELOG 0.1.1 与 0.1.0 两段并存、README 接口表 / 新状态 / 新字段 / 50 条上限", () => {
+test("文档一致性：版本号 0.1.2、CHANGELOG 0.1.2 / 0.1.1 / 0.1.0 三段并存、README 接口表 / 新状态 / 新字段 / 50 条上限", () => {
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.1.1", "package.json 版本号应为 0.1.1");
+  assert.equal(pkg.version, "0.1.2", "package.json 版本号应为 0.1.2");
   // 插件介绍精简为中文：仍要点出供应商 / 检测 / 可用，且不再是长英文段落
   const description = String(pkg.description);
   assert.ok(
@@ -1019,17 +1019,26 @@ test("文档一致性：版本号 0.1.1、CHANGELOG 0.1.1 与 0.1.0 两段并存
   }
 
   // ---- 0.1.0 正式发布：版本收敛 / CHANGELOG 版本段 / 文档章节与预览图 ----
-  // CHANGELOG 保留 0.1.0 初始发布段，其上只允许有 0.1.1（介绍精简）这一段
+  // CHANGELOG 保留 0.1.0 初始发布段，其上依次是 0.1.1（介绍精简）与 0.1.2（截图刷新）两段
   const versions = changelog.match(/^## \[/gm) || [];
-  assert.equal(versions.length, 2, "CHANGELOG 应有 2 个版本段（0.1.1 在最上，0.1.0 历史段仍在）");
-  assert.match(changelog, /^## \[0\.1\.1\] - 2026-12-18$/m, "最上面的版本段应顶格为 ## [0.1.1] - 2026-12-18");
+  assert.equal(versions.length, 3, "CHANGELOG 应有 3 个版本段（0.1.2 在最上，0.1.1 / 0.1.0 历史段仍在）");
+  assert.match(changelog, /^## \[0\.1\.2\] - 2026-12-18$/m, "最上面的版本段应顶格为 ## [0.1.2] - 2026-12-18");
+  assert.match(changelog, /^## \[0\.1\.1\] - 2026-12-18$/m, "0.1.1 段应顶格为 ## [0.1.1] - 2026-12-18");
   assert.match(changelog, /^## \[0\.1\.0\] - 2026-12-17$/m, "0.1.0 历史段应顶格为 ## [0.1.0] - 2026-12-17");
   assert.ok(
-    changelog.indexOf("## [0.1.1]") < changelog.indexOf("## [0.1.0]"),
-    "0.1.1 段应在 0.1.0 段之上",
+    changelog.indexOf("## [0.1.2]") < changelog.indexOf("## [0.1.1]") &&
+      changelog.indexOf("## [0.1.1]") < changelog.indexOf("## [0.1.0]"),
+    "版本段顺序应为 0.1.2 → 0.1.1 → 0.1.0",
   );
   assert.ok(!/^## \[0\.(2|3|4|5)\.0\]/m.test(changelog), "CHANGELOG 不应有 0.2.0 / 0.3.0 / 0.4.0 / 0.5.0 段落");
-  // 0.1.1 段记录本次介绍精简（description / summary / README 简介）
+  // 0.1.2 段记录本次截图刷新（docs/history.svg 随 npm 包发布）
+  const topStart = changelog.indexOf("## [0.1.2]");
+  const topNext = changelog.indexOf("## [", topStart + 1);
+  const top = changelog.slice(topStart, topNext === -1 ? undefined : topNext);
+  for (const needle of ["Refreshed check-records illustration", "docs/history.svg", "README", "illustration", "npm"]) {
+    assert.ok(top.includes(needle), `CHANGELOG 0.1.2 段应记录「${needle}」`);
+  }
+  // 0.1.1 段记录介绍精简（description / summary / README 简介），切片到下一个版本段之前
   const latestStart = changelog.indexOf("## [0.1.1]");
   const latestNext = changelog.indexOf("## [", latestStart + 1);
   const latest = changelog.slice(latestStart, latestNext === -1 ? undefined : latestNext);
@@ -1038,7 +1047,7 @@ test("文档一致性：版本号 0.1.1、CHANGELOG 0.1.1 与 0.1.0 两段并存
   }
 
   // package.json：版本与插件默认选项
-  assert.equal(pkg.version, "0.1.1", "package.json 版本号应为 0.1.1");
+  assert.equal(pkg.version, "0.1.2", "package.json 版本号应为 0.1.2");
   assert.equal(pkg.magpie.options.timeoutMs, 30000, "magpie.options.timeoutMs 默认值应为 30000");
   assert.equal(pkg.magpie.options.port, 3498, "magpie.options.port 默认值应为 3498");
   assert.equal(pkg.magpie.page.service.port, 3498, "magpie.page.service.port 应为 3498");
@@ -1115,7 +1124,7 @@ test("文档一致性：版本号 0.1.1、CHANGELOG 0.1.1 与 0.1.0 两段并存
 // ============================================================
 // 7. 文档一致性：汇总卡片可点击筛选（交互）
 // ============================================================
-test("文档一致性（汇总卡片交互）：两份 README 都写明汇总卡片可点击筛选，CHANGELOG 有对应条目，版本号为 0.1.1", () => {
+test("文档一致性（汇总卡片交互）：两份 README 都写明汇总卡片可点击筛选，CHANGELOG 有对应条目，版本号为 0.1.2", () => {
   const zh = readFileSync(join(ROOT, "README.md"), "utf8");
   const en = readFileSync(join(ROOT, "README.en.md"), "utf8");
   const changelog = readFileSync(join(ROOT, "CHANGELOG.md"), "utf8");
@@ -1145,21 +1154,22 @@ test("文档一致性（汇总卡片交互）：两份 README 都写明汇总卡
   }
   assert.ok(section.includes("查看全部"), "CHANGELOG 0.1.0 应记录空筛选时的「查看全部」");
 
-  // 版本号跟随 package.json：0.1.1 在最上，0.1.0 历史段仍在
-  assert.equal(pkg.version, "0.1.1", "版本号应为 0.1.1");
-  assert.match(changelog, /## \[0\.1\.0\] - 2026-12-17/);
+  // 版本号跟随 package.json：0.1.2 在最上，0.1.1 / 0.1.0 历史段仍在
+  assert.equal(pkg.version, "0.1.2", "版本号应为 0.1.2");
+  assert.match(changelog, /^## \[0\.1\.2\] - 2026-12-18$/m, "最上面的版本段应为 ## [0.1.2] - 2026-12-18");
   assert.match(changelog, /## \[0\.1\.1\] - 2026-12-18/);
+  assert.match(changelog, /## \[0\.1\.0\] - 2026-12-17/);
   assert.equal(
     (changelog.match(/^## \[/gm) || []).length,
-    2,
-    "CHANGELOG 应有 0.1.1 与 0.1.0 两个版本段",
+    3,
+    "CHANGELOG 应有 0.1.2、0.1.1 与 0.1.0 三个版本段",
   );
 });
 
 // ============================================================
 // 8. 文档一致性：结果模糊搜索 + 整体打磨
 // ============================================================
-test("文档一致性（模糊搜索与打磨）：两份 README 都写明模糊搜索，CHANGELOG 有搜索与打磨条目，版本号为 0.1.1", () => {
+test("文档一致性（模糊搜索与打磨）：两份 README 都写明模糊搜索，CHANGELOG 有搜索与打磨条目，版本号为 0.1.2", () => {
   const zh = readFileSync(join(ROOT, "README.md"), "utf8");
   const en = readFileSync(join(ROOT, "README.en.md"), "utf8");
   const changelog = readFileSync(join(ROOT, "CHANGELOG.md"), "utf8");
@@ -1198,10 +1208,16 @@ test("文档一致性（模糊搜索与打磨）：两份 README 都写明模糊
   assert.ok(section.includes("Layout and themes"), "CHANGELOG 0.1.0 应记录整体打磨条目（Layout and themes）");
   assert.ok(section.includes("prefers-reduced-motion"), "CHANGELOG 0.1.0 应记录动效降级");
 
-  // ---- 版本号：0.1.1 在最上，0.1.0 初始发布段保留 ----
-  assert.equal(pkg.version, "0.1.1", "版本号应为 0.1.1");
+  // ---- 版本号：0.1.2 在最上，0.1.1 / 0.1.0 历史段保留 ----
+  assert.equal(pkg.version, "0.1.2", "版本号应为 0.1.2");
   const versions = (changelog.match(/^## \[/gm) || []).length;
-  assert.equal(versions, 2, "CHANGELOG 版本段数量应为 2（0.1.1 介绍精简 + 0.1.0 初始发布）");
+  assert.equal(versions, 3, "CHANGELOG 版本段数量应为 3（0.1.2 截图刷新 + 0.1.1 介绍精简 + 0.1.0 初始发布）");
+  assert.match(changelog, /^## \[0\.1\.2\] - 2026-12-18$/m, "最上面的版本段应为 ## [0.1.2] - 2026-12-18");
+  assert.ok(
+    changelog.indexOf("## [0.1.2]") < changelog.indexOf("## [0.1.1]") &&
+      changelog.indexOf("## [0.1.1]") < changelog.indexOf("## [0.1.0]"),
+    "版本段顺序应为 0.1.2 → 0.1.1 → 0.1.0",
+  );
   assert.match(changelog, /## \[0\.1\.0\] - 2026-12-17/);
   assert.match(changelog, /## \[0\.1\.1\] - 2026-12-18/);
 
