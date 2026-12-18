@@ -1056,7 +1056,7 @@ test("文档一致性：版本号 0.1.0、CHANGELOG 单一初始发布段、READ
     assert.ok(text.includes('<img src="docs/preview.svg"'), `${name} 应以内嵌图片引用 docs/preview.svg`);
     assert.ok(text.includes('<img src="docs/history.svg"'), `${name} 应以内嵌图片引用 docs/history.svg`);
     assert.ok(!text.includes("preview.png"), `${name} 不应再引用已删除的 docs/preview.png`);
-    // 目录树列出 6 个测试文件与两张 SVG
+    // 目录树列出 7 个测试文件与两张 SVG
     for (const f of [
       "test/plugin.test.mjs",
       "test/features.test.mjs",
@@ -1064,12 +1064,13 @@ test("文档一致性：版本号 0.1.0、CHANGELOG 单一初始发布段、READ
       "test/selected-models.test.mjs",
       "test/options-compat.test.mjs",
       "test/recovery-scope.test.mjs",
+      "test/settings-ui.test.mjs",
       "docs/preview.svg",
       "docs/history.svg",
     ]) {
       assert.ok(text.includes(f), `${name} 的目录树应列出 ${f}`);
     }
-    assert.ok(text.includes("132"), `${name} 应写明 132 个用例`);
+    assert.ok(text.includes("159"), `${name} 应写明 159 个用例`);
   }
   // 两张 SVG 真实存在、纯文本、无脚本 / 外链 / 位图；docs/ 下只有这两张图
   for (const f of ["docs/preview.svg", "docs/history.svg"]) {

@@ -68,6 +68,8 @@ The plugin keeps it simple: **it sends one minimal request per model to your pro
 
 - **Custom scope**: a panel above the results lists every provider as a selectable chip; tick any subset and press **Check selected (N)** to probe only those. Shortcuts: Select all / Enabled only / Clear. Everything is selected by default, and with many providers the chips collapse to about two rows behind an "expand all N / collapse" toggle.
 - **Custom model detection (pick models across providers)**: a collapsible area lists models for the current **model scope**, with a search box, Select all visible, Clear and a selected counter. Tick a few models and only those are probed — provider ticks are ignored and per-model granularity is forced. The scope is either 不限供应商 (every provider's gateway models, including unticked and disabled providers) or 启用的供应商 (only providers with `off !== true`); image / speech models are tagged "非文本 · 跳过" and cannot be ticked, vector models are tagged "向量".
+- **Selected-model list**: picked models are no longer hidden inside the collapsible panel — a persistent "已选模型 N · 来自 M 个供应商" block (`#model-selected` / `#msel-list`) sits under the 自定义模型检测 block, one chip per picked model (provider display name + model name + a `×` remove button, `data-key` holding the full `provider/model` key) with per-model removal and a one-click 清空; above 10 models it collapses to about two rows behind a `#msel-toggle` ("展开全部 N 个 / 收起"). It always mirrors the current model scope and prunes stale picks after a scope switch, a model refresh or a settings restore; `#model-toggle` keeps the `已指定 N 个模型` label and gets a highlighted state while models are picked.
+- **Saved check settings**: the scope on the page (provider ticks, hand-picked models, model scope, granularity, per-model timeout) is **auto-saved** to `provider-health-settings.json` in magpie's config directory (400 ms debounce, `PUT /api/settings`) and restored on the next page load (or after a magpie restart) with a "已恢复上次保存的设置（MM-DD HH:MM）" note in the bottom settings bar (`#settings-bar` / `#settings-status`), which also shows "正在保存设置…" / "设置已保存（HH:MM:SS）" / "保存设置失败：…". `#settings-reset` ("恢复默认") goes back to all providers, per-model granularity, the service default timeout and no hand-picked models. Collapsed states, panel open state, search queries and tab switches are not settings and are never saved.
 - **Refresh models**: re-reads the gateway model list and updates providers, `modelCount`, selectable models and the default timeout (pressing the main button also refreshes silently once first).
 - **Configurable per-model timeout**: the dropdown on the granularity row offers 10 / 30 / 60 / 90 seconds, and the `timeoutMs` plugin option sets the global default (1000–300000 ms, default 30000). Note this is the timeout of **one protocol attempt for one model**; protocol fallback can stack it several times.
 - **magpie version in the footer**: when no check is running the footer appends `magpie <version>` (read from `gateway.json`, hidden on older builds without that field), so compatibility questions are easy to diagnose.
@@ -84,6 +86,7 @@ The plugin keeps it simple: **it sends one minimal request per model to your pro
 
 ### Experience and safety
 
+- **Visual refresh**: the whole page moves to a restrained technical-dashboard look — roomier spacing and type scale, a crisper logo and primary button (gradient + lightning glyph), inset sub-panels for 供应商范围 / 自定义模型检测 / 检测选项, a pill-shaped model toggle next to the persistent selected-model list, five equal-width grid summary cards (bigger numbers, status colours, accent border and dot when active), quieter table headers with 52 px rows, labelled meta cards in the record detail, thin scrollbars and consistent `focus-visible` rings; both the dark and light palettes were re-tuned for contrast, and at ≤720 px / ≤420 px neither the selected-model list nor the provider chip list ever clips a chip in half or overflows horizontally.
 - **Careful layout**: design tokens for spacing / radii / type scale / shadows / transitions, matching dark and light palettes; the scope card is split into two labelled blocks (供应商范围 / 自定义模型检测) with small headings and hairline separators, followed by one options row (检测粒度 + 单模型超时), provider chips collapse to exactly two rows behind an expand toggle, the model panel carries the scope segmented control, search and counter, and the hint line sits in its own strip; segmented tabs, comfortable rows and expandable panels; no horizontal overflow at ≤720 px and ≤420 px (buttons wrap), and table headers share their column classes with every row so hiding a column keeps everything aligned.
 - **Zero third-party dependencies**: only Node built-ins and `fetch` — no `npm install` needed.
 - **Local first**: the page service binds to `127.0.0.1`, validates `Host` against DNS rebinding, only allows the sandboxed page's `Origin: null` and the service's own origin cross-origin, and never reads API keys.
@@ -111,7 +114,7 @@ flowchart LR
 ```
 
 1. **Bridge page** — magpie loads `page/index.html` in a sandboxed iframe; `page/boot.js` reads the theme and port, then navigates to the local page service.
-2. **Local page service** — runs inside the plugin host, binds to `127.0.0.1:3498` only, and serves the page plus JSON endpoints (`/api/state`, `/api/providers`, `/api/check`, `/api/history`, `/api/history/delete`).
+2. **Local page service** — runs inside the plugin host, binds to `127.0.0.1:3498` only, and serves the page plus JSON endpoints (`/api/state`, `/api/providers`, `/api/settings`, `/api/check`, `/api/history`, `/api/history/delete`).
 3. **Enumerate** — reads provider order, on/off state and `baseAPI` from `providers.json` (only the selected ones when a subset is checked), then fetches the models each provider currently exposes to the agent from the gateway's `/v1/models`. **Models you did not tick never appear in that list, so they are never probed.**
 4. **Decide what to probe (two granularities + hand-picked models)**:
    - `mode: "selected"` (**every selected model**, the page default): walks every model `/v1/models` lists for that provider and classifies each one — chat models use the chat protocol chain, vector models (`embed` / `embedding` / `bge` / `m3e` / `gte` / `voyage` / `jina-embed`, matched on token boundaries so names like `deepseek-*` are unaffected) use `embeddings` only, and image / video / speech models are skipped without a request. If nothing is testable the provider becomes `nontext`.
@@ -205,6 +208,13 @@ When `timeoutMs` is not one of the four fixed choices, an extra "默认（N 秒�
 
 ⚠️ This is the timeout of **one protocol attempt for one model**, not the total budget for a provider. When an attempt is judged a protocol/model mismatch, the probe retries with the next protocol — up to four times through `chat → responses → messages → gemini` — so the worst case stacks up to 4 × the timeout.
 
+### Saved settings and the selected-model list
+
+- **Auto-save**: after changing provider ticks, model picks, the model scope, the granularity or the timeout, the page sends `PUT /api/settings` after a 400 ms debounce and the bottom settings bar reports "正在保存设置…", "设置已保存（HH:MM:SS）" or "保存设置失败：…". Controls are disabled while a check runs, so nothing is saved then.
+- **Auto-restore**: on the next load the page reads `GET /api/settings` and restores the saved provider ticks (intersected with the current list; falls back to all when the saved set is stale; an explicitly saved empty selection stays empty), hand-picked models (pruned against the current gateway list and model scope), model scope, granularity and per-model timeout. A timeout outside the 10 / 30 / 60 / 90 slots gets an extra "N 秒" option selected. A successful restore shows "已恢复上次保存的设置（MM-DD HH:MM）"; a failed read silently keeps the defaults.
+- **Restore defaults**: pressing 恢复默认 in the settings bar returns to all providers, per-model granularity, the service default timeout and no hand-picked models, then saves the defaults immediately (status "已恢复默认设置").
+- **Selected-model list**: the persistent "已选模型 N · 来自 M 个供应商" block under 自定义模型检测 is independent of the model panel's open state; each chip shows the provider display name, the model name and a remove button, with a one-click 清空, and more than 10 picks collapse to about two rows behind "展开全部 N 个 / 收起". Remove / clear buttons are disabled while a check is running.
+
 ### Reading the results
 
 | Column | Meaning |
@@ -272,6 +282,8 @@ The page has two tabs: **This run** shows the latest check (including live progr
 | `port` | `3498` | Port of the local page service (`127.0.0.1` only) |
 | `timeoutMs` | `30000` | **Per-model, per-protocol-attempt** timeout in milliseconds, range 1000–300000. The page's timeout dropdown (10 / 30 / 60 / 90 s) preselects it, and any single check can still pick another value on the page; an invalid value is ignored and falls back to 30000 |
 
+Check settings need no manual editing: they are auto-saved to `provider-health-settings.json` (`{ version: 1, settings, updatedAt }`) in magpie's config directory and read back by the page; press 恢复默认 at the bottom of the page to go back to the defaults.
+
 Change it in magpie's plugin settings, or from the CLI:
 
 ```sh
@@ -305,9 +317,10 @@ Restart the plugin host (or toggle the plugin off and on in magpie) for a new po
 ## Privacy & Security
 
 - The page service binds to `127.0.0.1` only and accepts requests whose `Host` is `127.0.0.1` or `localhost` (DNS rebinding protection).
-- Cross-origin access is granted only to magpie's sandboxed page (opaque origin `Origin: null`) and the service's own origin; other website origins are rejected (allowed methods: `GET`, `POST`, `DELETE`, `OPTIONS`).
+- Cross-origin access is granted only to magpie's sandboxed page (opaque origin `Origin: null`) and the service's own origin; other website origins are rejected (allowed methods: `GET`, `POST`, `PUT`, `DELETE`, `OPTIONS`).
 - API keys in `providers.json` are never read — only `id`, `name` and `off`, plus the internal `baseAPI` used to rank protocols (never exposed by `/api/providers`). All real requests are performed by the local magpie gateway; keys never pass through this plugin.
 - Check records are written to `provider-health-history.json` in magpie's config directory (at most 50 records). They store only the granularity, the per-model timeout, the hand-picked model keys, the model scope, provider id / name, status, tested model and model details (model name / status / protocol that answered / latency / error summary), and the per-attempt trace (protocol / status / HTTP code / latency / error summary) — **no API keys and no request or response bodies**. The file stays on this machine and can be pruned per record, in bulk, or cleared from the page.
+- Check settings live in `provider-health-settings.json` next to the history file and only hold provider ids, hand-picked model keys (`provider/model`), the model scope, the granularity and the per-model timeout — **no API keys**; the file stays on this machine.
 - While a check is running an extra `provider-health-current.json` snapshot is written next to it (same kind of summary data, no keys and no bodies) so a host restart can finish the run off as an `interrupted` record; it is deleted as soon as the run finishes normally, and also deleted after a successful recovery or when the snapshot is corrupt, so it never lingers.
 - The page never uses `alert` / `confirm` / `prompt` (sandboxed iframes block them) — every delete needs a second click instead — and renders all data through `textContent` without string-concatenated HTML.
 - No analytics, telemetry or external requests; upstream error messages are shown locally and truncated to 180 characters.
@@ -318,6 +331,8 @@ Restart the plugin host (or toggle the plugin off and on in magpie) for a new po
 |---|---|---|
 | `GET` | `/` | Health page |
 | `GET` | `/api/providers` | `{ providers: [{ id, name, off, modelCount, models: [{ id, kind }] }], defaultTimeoutMs, magpieVersion }`, same order as `providers.json`, no secret fields and no `baseAPI`; `models` mirrors the gateway `/v1/models` list for that provider (gateway order, `id` is the full `"provider/model"` key, `kind` is `chat` / `embedding` / `nontext`) and `modelCount` is its length; when `/v1/models` cannot be read, `models: []` and `modelCount: null`; `defaultTimeoutMs` is the service default per-model timeout and `magpieVersion` comes from `gateway.json` (`""` when unknown) |
+| `GET` | `/api/settings` | `{ settings: { providers, models, modelScope, mode, timeoutMs, updatedAt } }`: the saved check settings (`providers: null` = every provider selected by default; `timeoutMs: null` = follow the service default; `updatedAt` is `null` when nothing was saved yet) |
+| `PUT` | `/api/settings` | Replaces the check settings as a whole with `{ providers, models, modelScope, mode, timeoutMs }` (missing fields take their defaults); `200 { saved: true, settings }` on success, `400 bad_request` on validation failure, `413 payload_too_large` over 64 KB, `500 save_failed` when the disk write fails |
 | `GET` | `/api/state` | `{ running, startedAt, finishedAt, total, done, gateway, error, selected, mode, modelFilter, providerScope, timeoutMs, magpieVersion, modelTotal, modelDone, results[] }` |
 | `POST` | `/api/check` | Start a check (optional body `{ "providers": ["id", ...], "mode": "selected" \| "representative", "timeoutMs": 30000, "models": ["provider/model", ...], "providerScope": "all" \| "enabled" }`); returns `409` while a check is running |
 | `GET` | `/api/history` | `{ items: [...] }`, record summaries without `results` / `attempts`, newest first |
@@ -354,6 +369,8 @@ Each `results[]` item: `{ id, name, status, label, model, protocol, latencyMs, h
 - `attempts[]`: the per-attempt trace, each item `{ protocol, status, httpStatus, latencyMs, detail }`; empty when no request was sent.
 
 A record is `{ id, startedAt, finishedAt, gateway, error, scope: "all" | "selected", selected: string[] | null, mode: "selected" | "representative", timeoutMs: number | null, modelFilter: string[] | null, providerScope: "all" | "enabled" | null, total, summary: { ok, partial, bad, idle }, results[] }`; the `GET /api/history` summaries omit `results`, `attempts` and the `models` details (they do keep `timeoutMs` / `modelFilter` / `providerScope`). `timeoutMs` is the per-model timeout that run used; `modelFilter` is the model keys it actually probed (`null` when no models were hand-picked); `providerScope` is the model scope of that hand-picked model check (`all` = any provider, `enabled` = enabled providers; `null` without a model filter and for old records). `summary` uses the same rules as the page chips: `ok` usable; `partial` partially usable; `bad` = `auth / quota / rate / region / risk / model / upstream / bad / timeout / network / empty / interrupted`; `idle` = `skipped / nomodel / nontext`. `total` is always `results.length`. Records written by older versions (no `mode`, `timeoutMs`, `modelFilter`, `providerScope`, `models[]`, `okModels`, `totalModels`) still load: `mode` becomes `representative`, `timeoutMs` / `modelFilter` / `providerScope` become `null`, `models` becomes `[]`, `okModels` falls back to `status === "ok" ? 1 : 0`, `totalModels` to `0`, and every other field keeps its value.
+
+**Check settings `provider-health-settings.json`**: lives next to the history file (`~/.config/magpie/provider-health-settings.json`) with the shape `{ version: 1, settings: { providers, models, modelScope, mode, timeoutMs }, updatedAt }`. `PUT /api/settings` replaces the whole object and missing fields take their defaults (`providers: null`, `models: []`, `modelScope: "all"`, `mode: "selected"`, `timeoutMs: null`); `providers` must be `null` or a string array (de-duplicated, each ≤200 chars, at most 1000), `models` must be a string array (each ≤400 chars, at most 2000), `modelScope` is `all` / `enabled`, `mode` is `selected` / `representative`, `timeoutMs` is `null` or an integer within 1000–300000 — anything else returns `400 { error: "bad_request" }` instead of being silently corrected. Writes are atomic (`*.tmp` + rename); a failed write returns `500 { error: "save_failed" }` and leaves the in-memory settings untouched. On read, a missing / corrupt file or invalid fields fall back to defaults field by field.
 
 **In-flight snapshot `provider-health-current.json`**: lives next to the history file (`~/.config/magpie/provider-health-current.json`) with the shape `{ version: 1, record: { …same structure as a history record… } }`. It is written once before probing starts and then throttled as models finish (at most one atomic `*.tmp` + rename write per 800 ms); a normal finish writes the history record first and then deletes it. If the plugin host is restarted or the service stopped mid-run the snapshot stays on disk and the next start, **after its first successful port bind** (a standby instance never finishes off a snapshot early), recovers it into an `interrupted` history record: models / providers still `pending` become `interrupted` ("已中断"), multi-model providers are rolled up again, `finishedAt` is the recovery time, `error` is set to `检测在完成前被中断（插件宿主重启或服务停止），以下为中断前已得到的结果`, and the snapshot's `id` is kept (so one run never yields two records). The snapshot is deleted after a successful recovery, and a corrupt / malformed / empty one is deleted without raising. It only holds the same kind of summary data as a history record — no keys, no request bodies.
 
@@ -488,6 +505,20 @@ Make sure port 3498 is not taken by another program; if it is, change `port` in 
 
 </details>
 
+<details>
+<summary><b>Where are the check settings stored? Do they survive a page reload or a restart?</b></summary>
+
+They do. The scope on the page (provider ticks, hand-picked models, model scope, granularity, per-model timeout) is auto-saved to `provider-health-settings.json` in magpie's config directory (`PUT /api/settings`, 400 ms debounce) and read back (`GET /api/settings`) when the page opens again after a reload or a magpie restart, with a "已恢复上次保存的设置（MM-DD HH:MM）" note in the bottom settings bar. Picks that no longer exist in the gateway list or no longer belong to the current model scope are pruned on restore; if none of the saved providers exist any more the selection falls back to all. Press 恢复默认 in the settings bar to start over. The model panel's open state, the provider chips' collapsed state, search queries and the active tab are not settings and are never saved.
+
+</details>
+
+<details>
+<summary><b>Where is the "selected models" list? How do I remove one model?</b></summary>
+
+As soon as any model is hand-picked, a persistent "已选模型 N · 来自 M 个供应商" list appears under the 自定义模型检测 block — **without expanding the model panel**. Each chip shows the provider display name and the model name; its `×` button removes that single model and 清空 at the right of the header clears all of them. Above 10 models the list collapses to about two rows behind "展开全部 N 个 / 收起", and every remove / clear button is disabled while a check is running. Removing a model updates the main button, the hint line and the saved settings immediately.
+
+</details>
+
 ## Development & Testing
 
 ```sh
@@ -520,6 +551,7 @@ magpie-provider-health/
 ├─ test/selected-models.test.mjs per-model probing, partial roll-up, baseAPI protocol preference and modelCount tests
 ├─ test/options-compat.test.mjs timeout setting, hand-picked models, refresh models and magpie version compatibility tests
 ├─ test/recovery-scope.test.mjs in-flight snapshot / interrupted recovery, model scope (`providerScope`), new-layout front-end static checks and documentation consistency tests
+├─ test/settings-ui.test.mjs saved check settings (`GET / PUT /api/settings`), selected-model list, UI refresh and documentation consistency tests
 ├─ .github/workflows/     CI (Node 20 / 22)
 ├─ CHANGELOG.md
 ├─ LICENSE
@@ -528,7 +560,7 @@ magpie-provider-health/
 
 ### Test coverage
 
-Six test files, 132 cases, all run with `node --test` (plus one real-browser smoke pass over rendering and interaction):
+Seven test files, 159 cases, all run with `node --test` (plus one real-browser smoke pass over rendering and interaction):
 
 - **Unit tests** (`test/plugin.test.mjs`) — mapping HTTP status codes and error messages to statuses; model selection priority.
 - **End-to-end** (`test/plugin.test.mjs`) — local mock gateway covering every status and result ordering.
@@ -540,6 +572,7 @@ Six test files, 132 cases, all run with `node --test` (plus one real-browser smo
 - **CORS and front-end static checks** (`test/features.test.mjs`) — `OPTIONS` preflight allows `DELETE` and `DELETE /api/history` with `Origin: null` returns `access-control-allow-origin: null`; `app.js` parses, contains no `alert` / `confirm` / `prompt` and no `innerHTML`, and every element id it references exists in `index.html`; version, CHANGELOG, README endpoint table and the 50-record cap stay in sync.
 - **Timeout / hand-picked models / multi-version compatibility** (`test/options-compat.test.mjs`) — `parseTimeout` boundaries (1000 / 300000 / non-integers / out of range) and the `POST /api/check` `timeoutMs` validation, `202` echo, `state.timeoutMs` and the record's `timeoutMs`; `models` deduplication, intersection with the gateway list, ordering by providers.json + gateway order, `empty_selection` / `invalid_selection` / `bad_request`, `selected` collapsing and `mode` forced to `selected` on a hit, probing only the hit models (non-text skipped, all-non-text becomes `nontext`); `/api/providers`' `models` / `defaultTimeoutMs` / `magpieVersion`; object-map `providers.json`, `baseAPI` aliases and the explicit error for a malformed `/v1/models`; static checks for the timeout dropdown, the hand-picked model panel, the refresh button and the footer's magpie version.
 - **Interrupted recovery and model scope** (`test/recovery-scope.test.mjs`) — the in-flight snapshot (`provider-health-current.json`, `{ version: 1, record }`) and `recoverInterrupted`: unfinished models / providers become `interrupted` (`已中断`), multi-model providers are rolled up again (an `ok` model → `partial`, none ok → the first model's status), `skipped` / `ok` / `nomodel` stay untouched, the interruption note is appended to `error`, `finishedAt` is the recovery time, the snapshot `id` is kept, the recovered record lands first and still respects the 50-record cap, corrupt / non-object / bad-id / empty-`results` snapshots are only deleted, and a failing history write keeps the snapshot; an end-to-end run against a real service plus a slow gateway (stop the service mid-run → the snapshot survives → the next start turns it into one `已中断` record, never duplicated across restarts), a normal finish leaving no snapshot, and a standby instance that must not steal a snapshot; `providerScope` — `parseCheckBody` validation and ordering (`mode → timeoutMs → providerScope → providers → models`), `all` ignoring any `providers` subset, `enabled` allowing only providers with `off !== true`, disabled providers' models still reported as `skipped` (no request) under `all`, the field having no effect without `models`, and `providerScope` in history summaries / details / the file with old records normalised to `null`; front-end static checks for the new layout and controls (`#picker-toggle` / `#pick-note` / `#model-scope-group` / `.picker-block` / `.block-title` / `.mgroup-off`, …) and documentation consistency.
+- **Saved check settings and selected-model list** (`test/settings-ui.test.mjs`) — `normalizeSettings` defaults / field-by-field fallback / de-duplication / trim / truncation (200, 400) / item caps (1000, 2000) / `timeoutMs` boundaries; `parseSettingsBody` rejects an empty body, bad JSON, arrays, `null` and every invalid field with `400 bad_request`, while missing fields take their defaults and unknown fields are ignored; `createSettingsStore` atomic writes (`*.tmp` + rename, `{ version: 1, settings, updatedAt }`), a failing write throwing and leaving memory untouched, and one in-memory copy per instance; end-to-end `GET / PUT /api/settings` (`provider-health-settings.json` on disk, persistence across restarts, `413 payload_too_large` over 64 KB, `500 save_failed` when the disk write fails, `OPTIONS` preflight allowing `PUT`, `Origin: null` allowed, multi-instance isolation, history / state endpoints untouched); the `#model-selected` / `#msel-*` DOM, `renderSelectedModels`, `MSEL_COLLAPSE_THRESHOLD = 10`, the 400 ms debounced auto-save and the restore order (`modelScope` → hand-picked models → `knownIds` → provider ticks), static and style checks for `#settings-bar` / `#settings-reset` (no hard-coded colours outside the theme blocks, the new elements covered by the 720 / 420 media queries) and the documentation counts.
 
 ## Contributing
 

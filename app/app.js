@@ -55,6 +55,16 @@
   const modelNone = $("model-none");
   const modelCount = $("model-count");
   const modelList = $("model-list");
+  // 已选模型常驻列表（不受自定义模型面板展开/收起影响）
+  const modelSelected = $("model-selected");
+  const mselCount = $("msel-count");
+  const mselMeta = $("msel-meta");
+  const mselToggle = $("msel-toggle");
+  const mselClear = $("msel-clear");
+  const mselList = $("msel-list");
+  // 检测设置（自动保存 / 恢复 / 恢复默认）
+  const settingsStatus = $("settings-status");
+  const settingsReset = $("settings-reset");
 
   // 标签页
   const tabRun = $("tab-run");
@@ -377,6 +387,16 @@
   let refreshingModels = false;
   // 供应商 chips 是否展开（供应商多时默认只显示约 2 行）
   let pickerExpanded = false;
+  // 已选模型常驻列表是否展开（超过阈值时默认折叠成约 2 行）
+  let mselExpanded = false;
+  // 检测设置：是否已完成初始化恢复、防抖定时器、保存中 / 有未保存更改、上次保存时间与待恢复设置
+  let settingsReady = false;
+  let settingsTimer = null;
+  let settingsSaving = false;
+  let settingsDirty = false;
+  let settingsUpdatedAt = "";
+  let pendingSettings = null;
+  let pendingSaveOkText = "";
 
   let activeTab = "run";
   let historyItems = [];
@@ -428,6 +448,152 @@
       ":" +
       pad(d.getSeconds())
     );
+  }
+
+  // 短日期时间（MM-DD HH:MM，本地时间），用于「已恢复上次保存的设置」提示。
+  function fmtShortDateTime(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    const pad = (n) => String(n).padStart(2, "0");
+    return pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+
+  // ---- 检测设置的自动保存 / 恢复 ----
+  // 状态文案：始终显示在 #settings-status，.saving / .saved / .error 控制小圆点颜色。
+  function setSettingsStatus(text, cls) {
+    settingsStatus.textContent = text;
+    settingsStatus.classList.remove("saving", "saved", "error");
+    if (cls) settingsStatus.classList.add(cls);
+  }
+
+  // 保存到服务端的设置载荷：全部供应商都选中时 providers 记 null（= 全部，未来新增供应商也会默认选中）。
+  function currentSettingsPayload() {
+    const allSelected = providers.length > 0 && providers.every((p) => selectedIds.has(p.id));
+    const pickedProviders = allSelected ? null : providers.filter((p) => selectedIds.has(p.id)).map((p) => p.id);
+    return {
+      providers: pickedProviders,
+      models: effectiveModelKeys(),
+      modelScope,
+      mode: checkMode,
+      timeoutMs: timeoutTouched ? Number(timeoutSelect.value) || defaultTimeoutMs : null,
+    };
+  }
+
+  // 防抖 400ms 自动保存：只在设置已就绪、有供应商列表且不在检测中时触发。
+  function scheduleSaveSettings() {
+    if (!settingsReady || !providers.length || isRunning()) return;
+    settingsDirty = true;
+    setSettingsStatus("正在保存设置…", "saving");
+    if (settingsTimer) clearTimeout(settingsTimer);
+    settingsTimer = setTimeout(() => {
+      settingsTimer = null;
+      saveSettings();
+    }, 400);
+  }
+
+  // 真正发 PUT /api/settings；保存期间又有变更则置 dirty，完成后再补存一次。
+  async function saveSettings(options) {
+    const opts = options && typeof options === "object" ? options : {};
+    if (!settingsReady || !providers.length || isRunning()) return;
+    if (settingsSaving) {
+      settingsDirty = true;
+      if (typeof opts.okText === "string" && opts.okText) pendingSaveOkText = opts.okText;
+      return;
+    }
+    if (settingsTimer) {
+      clearTimeout(settingsTimer);
+      settingsTimer = null;
+    }
+    settingsSaving = true;
+    settingsDirty = false;
+    setSettingsStatus("正在保存设置…", "saving");
+    try {
+      const res = await fetch("api/settings", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(currentSettingsPayload()),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error((body && (body.message || body.error)) || "HTTP " + res.status);
+      }
+      const body = await res.json().catch(() => ({}));
+      const saved = body && body.settings && typeof body.settings === "object" ? body.settings : null;
+      if (saved && typeof saved.updatedAt === "string" && saved.updatedAt) settingsUpdatedAt = saved.updatedAt;
+      const okText = typeof opts.okText === "string" && opts.okText ? opts.okText : pendingSaveOkText;
+      pendingSaveOkText = "";
+      if (okText) {
+        setSettingsStatus(okText, "saved");
+      } else {
+        const stamp = fmtTime(settingsUpdatedAt) || fmtTime(new Date().toISOString());
+        setSettingsStatus("设置已保存（" + stamp + "）", "saved");
+      }
+    } catch (e) {
+      pendingSaveOkText = "";
+      setSettingsStatus("保存设置失败：" + errText(e), "error");
+    } finally {
+      settingsSaving = false;
+      if (settingsDirty) {
+        settingsDirty = false;
+        saveSettings();
+      }
+    }
+  }
+
+  // 恢复设置时解析保存的超时：只接受 1000–300000 的整数，其余视为未设置（跟随服务默认）。
+  function parseSavedTimeout(value) {
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < 1000 || n > 300000) return null;
+    return n;
+  }
+
+  // 在 applyProviders 之前准备状态：先设 modelScope（后面的 prune 依赖它），再设粒度、超时、已选模型与供应商勾选。
+  // 已知 id 直接设为当前全部供应商，applyProviders 的「新供应商默认选中」逻辑就不会把未保存的供应商加进来。
+  function restoreSettingsBeforeProviders(saved, list) {
+    modelScope = saved.modelScope === "enabled" ? "enabled" : "all";
+    checkMode = saved.mode === "representative" ? "representative" : "selected";
+    const savedTimeout = parseSavedTimeout(saved.timeoutMs);
+    if (savedTimeout != null) {
+      timeoutTouched = true;
+      syncTimeoutOptions(savedTimeout);
+    } else {
+      timeoutTouched = false;
+      syncTimeoutOptions();
+    }
+    selectedModels = new Set(
+      Array.isArray(saved.models) ? saved.models.filter((v) => typeof v === "string" && v) : [],
+    );
+    const ids = list.map((p) => p.id);
+    const known = new Set(ids);
+    knownIds = new Set(ids);
+    if (saved.providers === null || saved.providers === undefined || !Array.isArray(saved.providers)) {
+      // 未保存供应商勾选（null）：保持默认全选。
+      selectedIds = new Set(ids);
+    } else if (!saved.providers.length) {
+      // 显式保存了空数组：保持空选。
+      selectedIds = new Set();
+    } else {
+      // 非空数组：取与当前供应商的交集；交集为空（设置已过期）时回落全选。
+      const inter = saved.providers.filter((id) => typeof id === "string" && known.has(id));
+      selectedIds = new Set(inter.length ? inter : ids);
+    }
+  }
+
+  // 恢复成功后的状态文案：有 updatedAt 时显示「已恢复上次保存的设置（MM-DD HH:MM）」。
+  function showRestoredSettingsStatus(saved) {
+    const updatedAt = saved && typeof saved.updatedAt === "string" ? saved.updatedAt : "";
+    if (!updatedAt) return;
+    settingsUpdatedAt = updatedAt;
+    const when = fmtShortDateTime(updatedAt);
+    if (when) setSettingsStatus("已恢复上次保存的设置（" + when + "）", "");
+  }
+
+  async function fetchSettings() {
+    const res = await fetch("api/settings", { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const body = await res.json();
+    return body && body.settings && typeof body.settings === "object" ? body.settings : null;
   }
 
   function latencyClass(ms) {
@@ -805,6 +971,8 @@
   // ---- 检测范围面板 ----
   // 供应商超过这个数量时 chips 默认折叠成约 2 行，用「展开全部 N 个 / 收起」切换。
   const PICKER_COLLAPSE_THRESHOLD = 8;
+  // 已选模型超过这个数量时，常驻的已选模型列表默认折叠成约 2 行。
+  const MSEL_COLLAPSE_THRESHOLD = 10;
 
   function renderPicker() {
     const frag = document.createDocumentFragment();
@@ -887,21 +1055,46 @@
     return Math.round(ms / 1000) + " 秒";
   }
 
-  // 超时下拉：固定 10 / 30 / 60 / 90 秒；服务端默认值不在其中时补一项「默认（N 秒）」并选中它。
-  function syncTimeoutOptions() {
-    const dynamic = timeoutSelect.querySelector('option[data-dynamic="1"]');
-    if (TIMEOUT_CHOICES.includes(defaultTimeoutMs)) {
-      if (dynamic) dynamic.remove();
-    } else {
-      const opt = dynamic || document.createElement("option");
-      opt.value = String(defaultTimeoutMs);
-      opt.dataset.dynamic = "1";
-      opt.textContent = "默认（" + secondsLabel(defaultTimeoutMs) + "）";
-      if (!dynamic) timeoutSelect.appendChild(opt);
+  // 下拉里是否已有对应毫秒值的 option。
+  function timeoutOptionExists(value) {
+    const wanted = String(value);
+    return [...timeoutSelect.options].some((opt) => opt.value === wanted);
+  }
+
+  // 补一个动态 option（data-dynamic="1"）：值不在 10 / 30 / 60 / 90 档位里时使用。
+  function ensureTimeoutOption(value, label) {
+    if (timeoutOptionExists(value)) return;
+    const opt = document.createElement("option");
+    opt.value = String(value);
+    opt.dataset.dynamic = "1";
+    opt.textContent = label;
+    timeoutSelect.appendChild(opt);
+  }
+
+  // 超时下拉：固定 10 / 30 / 60 / 90 秒；服务默认值不在档位里时补「默认（N 秒）」，
+  // 当前要选中的值（如从设置里恢复出来的自定义超时）不在任何选项里时补一项「N 秒」。
+  // target 可选：恢复设置时显式传入要选中的毫秒值。
+  function syncTimeoutOptions(target) {
+    let wanted = target != null && Number.isFinite(Number(target)) ? Number(target) : null;
+    if (wanted == null) {
+      const current = Number(timeoutSelect.value);
+      wanted = timeoutTouched && Number.isFinite(current) && current > 0 ? current : defaultTimeoutMs;
     }
-    const wanted = timeoutTouched && timeoutSelect.value ? timeoutSelect.value : String(defaultTimeoutMs);
-    timeoutSelect.value = wanted;
-    // 值不在选项里时（极端情况）退回到第一个选项，避免提交 NaN。
+    if (!Number.isFinite(wanted) || wanted <= 0) wanted = defaultTimeoutMs;
+
+    if (!TIMEOUT_CHOICES.includes(defaultTimeoutMs)) {
+      ensureTimeoutOption(defaultTimeoutMs, "默认（" + secondsLabel(defaultTimeoutMs) + "）");
+    }
+    if (!timeoutOptionExists(wanted)) {
+      ensureTimeoutOption(wanted, secondsLabel(wanted));
+    }
+    // 清掉已经用不到的动态项：既不是服务默认值，也不是当前要选中的值。
+    for (const opt of [...timeoutSelect.querySelectorAll('option[data-dynamic="1"]')]) {
+      const value = Number(opt.value);
+      if (value !== defaultTimeoutMs && value !== wanted) opt.remove();
+    }
+    timeoutSelect.value = String(wanted);
+    // 值不在选项里时（极端情况）退回到 30 秒档，避免提交 NaN。
     if (!timeoutSelect.value) timeoutSelect.value = String(TIMEOUT_CHOICES[1]);
   }
 
@@ -1006,11 +1199,80 @@
     onModelsChanged();
   }
 
+  // 已选模型常驻列表：无论自定义模型面板是否展开都直接列出已选定的模型（可单独移除 / 清空 / 折叠）。
+  function renderSelectedModels(keys, running) {
+    const has = keys.length > 0;
+    modelSelected.hidden = !has;
+    if (!has) {
+      mselCount.textContent = "0";
+      mselMeta.textContent = "";
+      mselToggle.hidden = true;
+      mselToggle.textContent = "展开全部";
+      mselToggle.setAttribute("aria-expanded", "false");
+      mselList.classList.remove("collapsed");
+      mselClear.disabled = true;
+      mselList.replaceChildren();
+      return;
+    }
+    mselCount.textContent = String(keys.length);
+    const providerIds = new Set(keys.map((key) => (key.indexOf("/") > 0 ? key.slice(0, key.indexOf("/")) : key)));
+    mselMeta.textContent = "来自 " + providerIds.size + " 个供应商";
+    const collapsible = keys.length > MSEL_COLLAPSE_THRESHOLD;
+    const collapsed = collapsible && !mselExpanded;
+    mselList.classList.toggle("collapsed", collapsed);
+    mselToggle.hidden = !collapsible;
+    mselToggle.textContent = collapsed ? "展开全部 " + keys.length + " 个" : "收起";
+    mselToggle.setAttribute("aria-expanded", String(collapsible && mselExpanded));
+    mselToggle.disabled = running;
+    mselClear.disabled = running;
+
+    const frag = document.createDocumentFragment();
+    for (const key of keys) {
+      const slash = key.indexOf("/");
+      const providerId = slash > 0 ? key.slice(0, slash) : key;
+      const modelName = slash > 0 ? key.slice(slash + 1) : key;
+      const owner = providers.find((item) => item.id === providerId);
+
+      const chip = document.createElement("span");
+      chip.className = "msel-chip";
+      chip.title = key;
+      chip.dataset.key = key;
+
+      const prov = document.createElement("span");
+      prov.className = "msel-prov";
+      prov.textContent = (owner && owner.name) || providerId;
+      prov.title = providerId;
+
+      const name = document.createElement("span");
+      name.className = "msel-name";
+      name.textContent = modelName;
+      name.title = modelName;
+
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "msel-x";
+      remove.setAttribute("aria-label", "移除 " + key);
+      remove.title = "移除";
+      remove.textContent = "×";
+      remove.disabled = running;
+      remove.addEventListener("click", () => {
+        if (isRunning()) return;
+        selectedModels.delete(key);
+        onModelsChanged();
+      });
+
+      chip.append(prov, name, remove);
+      frag.appendChild(chip);
+    }
+    mselList.replaceChildren(frag);
+  }
+
   // 渲染「自定义模型检测」面板：按当前范围列模型，按供应商分组，支持搜索过滤。
   function renderModelList() {
     const running = isRunning();
     const keys = effectiveModelKeys();
     modelToggle.textContent = keys.length ? "已指定 " + keys.length + " 个模型" : "自定义模型检测（可选）";
+    modelToggle.classList.toggle("has-models", keys.length > 0);
     modelToggle.setAttribute("aria-expanded", String(modelPanelOpen));
     modelToggle.disabled = running;
     modelPanel.hidden = !modelPanelOpen;
@@ -1021,6 +1283,8 @@
     modelSearchInput.disabled = running;
     modelAll.disabled = running;
     modelNone.disabled = running || keys.length === 0;
+    // 已选模型常驻列表始终同步（不受面板展开 / 收起影响）。
+    renderSelectedModels(keys, running);
     // 面板收起时不必重建列表（轮询每 450ms 会调到这里），展开时再渲染。
     if (!modelPanelOpen) return;
 
@@ -1107,7 +1371,7 @@
     modelList.replaceChildren(frag);
   }
 
-  // 模型勾选变化：同步供应商区块的弱化 / 提示、模式联动、预估文案与主按钮。
+  // 模型勾选变化：同步供应商区块的弱化 / 提示、模式联动、预估文案与主按钮，并自动保存检测设置。
   function onModelsChanged() {
     pruneSelectedModels();
     renderModelList();
@@ -1116,14 +1380,16 @@
     updateModeHint();
     syncRunButton();
     updatePickerMeta();
+    scheduleSaveSettings();
   }
 
-  // 供应商勾选变化：只影响「不指定模型」时的检测范围（不剔除模型勾选）。
+  // 供应商勾选变化：只影响「不指定模型」时的检测范围（不剔除模型勾选），并自动保存检测设置。
   function onProvidersChanged() {
     updatePickerMeta();
     syncModeButtons();
     syncRunButton();
     updateQuickButtons();
+    scheduleSaveSettings();
   }
 
   // 已指定模型时：供应商 chips 置灰禁用（本次只测指定的模型，忽略供应商勾选），并在供应商区块给出提示。
@@ -1178,6 +1444,7 @@
     checkMode = mode === "representative" ? "representative" : "selected";
     syncModeButtons();
     updateModeHint();
+    scheduleSaveSettings();
   }
 
   // 预估请求量：按 /api/providers 给出的 modelCount 累加；拿不到时给通用文案。
@@ -1224,6 +1491,7 @@
 
   function syncPickerDisabled(running) {
     timeoutSelect.disabled = running;
+    settingsReset.disabled = running;
     updateQuickButtons();
     syncModeButtons();
     syncProviderPickerState(running);
@@ -1268,7 +1536,11 @@
   }
 
   // 新供应商默认选中；仍然存在的供应商保留原来的勾选状态。
+  // 首次拿到供应商列表且有待恢复的检测设置时，先把设置写进状态（knownIds / selectedIds / 已选模型 / 超时等），
+  // 再走常规流程，这样「新供应商默认选中」不会把未保存的供应商加回来。
   function applyProviders(list, meta) {
+    const saved = !settingsReady && pendingSettings && list.length ? pendingSettings : null;
+    if (saved) restoreSettingsBeforeProviders(saved, list);
     const next = new Set();
     for (const p of list) {
       if (!knownIds.has(p.id) || selectedIds.has(p.id)) next.add(p.id);
@@ -1285,6 +1557,14 @@
     syncTimeoutOptions();
     renderPicker();
     syncRunButton();
+    if (saved) {
+      pendingSettings = null;
+      settingsReady = true;
+      showRestoredSettingsStatus(saved);
+    } else if (!settingsReady && !pendingSettings) {
+      // 没有待恢复的设置（读取失败 / 服务端返回空）：静默使用默认值，状态保持默认文案。
+      settingsReady = true;
+    }
     // 版本号 / 超时默认值可能变了：重画一次页脚（有结果时）。
     if (lastJob && Array.isArray(lastJob.results) && lastJob.results.length) refreshRunView();
   }
@@ -2183,6 +2463,7 @@
     // 模型勾选独立于供应商勾选：全选供应商不影响已指定的模型。
     renderPicker();
     syncRunButton();
+    scheduleSaveSettings();
   });
 
   pickOn.addEventListener("click", () => {
@@ -2190,6 +2471,7 @@
     selectedIds = new Set(providers.filter((p) => !p.off).map((p) => p.id));
     renderPicker();
     syncRunButton();
+    scheduleSaveSettings();
   });
 
   pickNone.addEventListener("click", () => {
@@ -2198,11 +2480,13 @@
     // 清空供应商勾选不再清空模型勾选：自定义模型检测与供应商勾选互相独立。
     renderPicker();
     syncRunButton();
+    scheduleSaveSettings();
   });
 
   // ---- 超时 / 刷新模型 / 自定义模型检测 ----
   timeoutSelect.addEventListener("change", () => {
     timeoutTouched = true;
+    scheduleSaveSettings();
   });
 
   refreshModels.addEventListener("click", () => {
@@ -2254,7 +2538,43 @@
   modelNone.addEventListener("click", () => {
     if (isRunning()) return;
     selectedModels = new Set();
+    mselExpanded = false;
     onModelsChanged();
+  });
+
+  // 已选模型常驻列表：展开 / 收起、清空、单个移除。
+  mselToggle.addEventListener("click", () => {
+    if (isRunning()) return;
+    mselExpanded = !mselExpanded;
+    renderModelList();
+  });
+
+  mselClear.addEventListener("click", () => {
+    if (isRunning()) return;
+    selectedModels = new Set();
+    mselExpanded = false;
+    onModelsChanged();
+  });
+
+  // 恢复默认检测设置：全部供应商、逐个检测、默认超时、清空已选模型，并立即保存。
+  settingsReset.addEventListener("click", () => {
+    if (isRunning()) return;
+    if (settingsTimer) {
+      clearTimeout(settingsTimer);
+      settingsTimer = null;
+    }
+    pendingSettings = null;
+    selectedIds = new Set(providers.map((p) => p.id));
+    knownIds = new Set(providers.map((p) => p.id));
+    selectedModels = new Set();
+    modelScope = "all";
+    checkMode = "selected";
+    timeoutTouched = false;
+    mselExpanded = false;
+    syncTimeoutOptions();
+    renderPicker();
+    syncRunButton();
+    if (settingsReady && providers.length) saveSettings({ okText: "已恢复默认设置" });
   });
 
   tabRun.addEventListener("click", () => switchTab("run"));
@@ -2339,11 +2659,20 @@
 
   // ---- 初始化 ----
   (async () => {
-    try {
-      const fresh = await fetchProviders();
-      applyProviders(fresh.providers, fresh);
-    } catch (e) {
-      providerError = "无法读取供应商列表：" + errText(e);
+    // 供应商列表与检测设置并行拉取：设置要等供应商列表就绪后再应用（只应用一次，且不触发保存）。
+    const [providersResult, settingsResult] = await Promise.all([
+      fetchProviders()
+        .then((fresh) => ({ ok: true, fresh }))
+        .catch((e) => ({ ok: false, error: e })),
+      fetchSettings()
+        .then((saved) => ({ ok: true, saved }))
+        .catch(() => ({ ok: false, saved: null })),
+    ]);
+    pendingSettings = settingsResult.ok && settingsResult.saved ? settingsResult.saved : null;
+    if (providersResult.ok) {
+      applyProviders(providersResult.fresh.providers, providersResult.fresh);
+    } else {
+      providerError = "无法读取供应商列表：" + errText(providersResult.error);
       renderPicker();
       syncRunButton();
     }

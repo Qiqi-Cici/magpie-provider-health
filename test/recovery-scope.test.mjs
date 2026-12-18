@@ -1352,14 +1352,14 @@ test("文档一致性（中断恢复 / 模型范围 / 布局）：两份 README�
   }
 
   // ---- 测试数量 / 文件列表与真实一致 ----
-  assert.equal(files.length, 6, `测试文件应为 6 个，实际：${files.join(", ")}`);
+  assert.equal(files.length, 7, `测试文件应为 7 个，实际：${files.join(", ")}`);
   assert.ok(files.includes("recovery-scope.test.mjs"), "应包含 test/recovery-scope.test.mjs");
   assert.ok(zh.includes(`${total} 个用例`), `README.md 应写明「${total} 个用例」`);
   assert.ok(en.includes(`${total} cases`), `README.en.md 应写明「${total} cases」`);
-  assert.ok(zh.includes("6 个测试文件"), "README.md 应写明「6 个测试文件」");
-  assert.ok(en.includes("Six test files"), "README.en.md 应写明「Six test files」");
+  assert.ok(zh.includes("7 个测试文件"), "README.md 应写明「7 个测试文件」");
+  assert.ok(en.includes("Seven test files"), "README.en.md 应写明「Seven test files」");
   assert.ok(changelog.includes(`**${total} tests**`), `CHANGELOG 应写明 **${total} tests**`);
-  assert.ok(changelog.includes("six files"), "CHANGELOG 应写明 six files");
+  assert.ok(changelog.includes("seven files"), "CHANGELOG 应写明 seven files");
   for (const f of files) {
     for (const [name, text] of [
       ["README.md", zh],

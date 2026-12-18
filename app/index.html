@@ -13,7 +13,21 @@
     <header class="top">
       <div class="brand">
         <span class="logo" aria-hidden="true">
-          <svg viewBox="0 0 64 64" width="36" height="36"><rect width="64" height="64" rx="15" fill="#111214"/><path d="M8 34h12l5-13 8 26 6-18 4 5h13" fill="none" stroke="#5b8cff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg viewBox="0 0 64 64" width="40" height="40">
+            <defs>
+              <linearGradient id="logo-bg" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#1e2839"/>
+                <stop offset="1" stop-color="#0c1017"/>
+              </linearGradient>
+              <linearGradient id="logo-fg" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#8fb2ff"/>
+                <stop offset="1" stop-color="#5b8cff"/>
+              </linearGradient>
+            </defs>
+            <rect width="64" height="64" rx="18" fill="url(#logo-bg)"/>
+            <rect x="1.5" y="1.5" width="61" height="61" rx="16.5" fill="none" stroke="#33405a" stroke-width="1.5"/>
+            <path d="M9 35h12l5-14 8 27 6-19 4 6h11" fill="none" stroke="url(#logo-fg)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
         </span>
         <div class="brand-text">
           <h1 id="title">供应商体检</h1>
@@ -49,6 +63,16 @@
       <section class="picker-block" aria-label="自定义模型检测">
         <h3 class="block-title">自定义模型检测</h3>
         <button id="model-toggle" class="model-toggle" type="button" aria-expanded="false" aria-controls="model-panel">自定义模型检测（可选）</button>
+        <div class="msel" id="model-selected" hidden>
+          <div class="msel-head">
+            <span class="msel-title">已选模型 <b id="msel-count">0</b><span class="msel-meta" id="msel-meta"></span></span>
+            <div class="msel-actions">
+              <button id="msel-toggle" class="link-btn" type="button" aria-expanded="false" aria-controls="msel-list" hidden>展开全部</button>
+              <button id="msel-clear" class="link-btn danger" type="button">清空</button>
+            </div>
+          </div>
+          <div class="msel-list collapsed" id="msel-list"></div>
+        </div>
         <div class="model-panel" id="model-panel" hidden>
           <div class="model-tools">
             <div class="segmented model-scope" id="model-scope-group" role="group" aria-label="模型来源范围">
@@ -84,6 +108,10 @@
       </div>
       <p class="mode-hint" id="mode-hint"></p>
       <p class="picker-hint" id="picker-hint" hidden></p>
+      <div class="settings-bar" id="settings-bar">
+        <span class="settings-status" id="settings-status" role="status" aria-live="polite">检测设置会自动保存</span>
+        <button id="settings-reset" class="settings-reset" type="button" title="恢复默认检测设置（全部供应商、逐个检测、默认超时、清空已选模型）">恢复默认</button>
+      </div>
     </section>
 
     <div class="tabs" role="tablist" aria-label="视图">
