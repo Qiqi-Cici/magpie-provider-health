@@ -23,16 +23,12 @@
 
 ## 项目简介
 
-**供应商体检（Provider Health）** 是一个独立的 magpie 页面插件。它在 magpie 侧栏里提供一个页面，把「哪些供应商现在真的能用」这件事变成一次点击。
+**供应商体检** 是 magpie 的侧栏页面插件：一键检测各供应商此刻是否真的可用。
 
-用 magpie 的人，手里往往有十几个甚至几十个供应商：官方 API、各种中转站、订阅账号、社区插件。它们的状态随时在变——令牌过期、余额耗尽、模型下架、中转站限流或直接不可用。平时你只能在 Agent 报错之后才发现某个供应商挂了。
-
-本插件的做法很直接：**经本机 magpie 网关，对你勾选的模型发一条最小请求**（`max_tokens: 16`），再按 HTTP 状态码与报错文案给出细分结论。因为请求走的就是 Agent 真实会走的那条链路——协议转换、插件登录态、密钥注入全部由网关完成——所以测到的结果就是真实可用性。
-
-- **测什么**：只测你在 magpie 里勾选、对 Agent 可见的模型，不测未勾选的全量目录。
-- **怎么测**：逐个模型探测，自动在 Chat / Responses / Messages / Gemini / Embeddings 之间回退，并优先使用供应商 `baseAPI` 对应的协议。
-- **结果怎么读**：按供应商分组汇总，可逐层展开到每个模型、每次协议尝试，附延迟与上游报错原文摘要。
-- **留在本机**：页面服务只监听 `127.0.0.1`，不读取密钥，不发起任何外部请求；检测记录写在本机配置目录，可随时删除。
+- **测什么**：只测你在 magpie 里勾选、对 Agent 可见的模型（也可手动指定模型）。
+- **怎么测**：经本机网关发最小请求（`max_tokens: 16`），自动在 Chat / Responses / Messages / Gemini / Embeddings 之间回退，并优先使用供应商 `baseAPI` 对应的协议。
+- **怎么看**：按供应商汇总（部分模型可用会标为「部分可用」），可展开到每个模型与逐次尝试，附延迟与上游报错摘要。
+- **留在本机**：只监听 `127.0.0.1`，不读取密钥、不发起外部请求；检测记录可随时删除。
 
 ## 界面预览
 
@@ -558,7 +554,7 @@ magpie-provider-health/
 
 ### 测试覆盖
 
-共 7 个测试文件、159 个用例，全部通过 `node --test` 运行（另有一次真实浏览器冒烟验证，覆盖页面渲染与交互）：
+共 7 个测试文件、160 个用例，全部通过 `node --test` 运行（另有一次真实浏览器冒烟验证，覆盖页面渲染与交互）：
 
 - **单元测试**（`test/plugin.test.mjs`）：HTTP 状态码与报错文案到各状态的映射；模型选型优先级。
 - **端到端测试**（`test/plugin.test.mjs`）：本地模拟网关，覆盖全部状态分类与结果顺序。
@@ -570,7 +566,7 @@ magpie-provider-health/
 - **CORS 与前端静态检查**（`test/features.test.mjs`）：`OPTIONS` 预检放行 `DELETE`、`Origin: null` 下 `DELETE /api/history` 返回 `access-control-allow-origin: null`；`app.js` 语法通过、不含 `alert` / `confirm` / `prompt`、不使用 `innerHTML`，引用的元素 id 与 `index.html` 一致；版本号、CHANGELOG、README 接口表与 50 条上限的文档一致性。
 - **超时 / 指定模型 / 多版本兼容**（`test/options-compat.test.mjs`）：`parseTimeout` 的取值边界（1000 / 300000 / 非整数 / 越界）与 `POST /api/check` 的 `timeoutMs` 校验、202 回显、`state.timeoutMs`、历史记录的 `timeoutMs`；`models` 的去重、与网关列表求交、按 providers.json + 网关顺序排列、`empty_selection` / `invalid_selection` / `bad_request`、命中后 `selected` 收敛与 `mode` 强制 `selected`、只探测命中模型（非文本跳过、全非文本记 `nontext`）；`/api/providers` 的 `models` / `defaultTimeoutMs` / `magpieVersion`；`providers.json` 对象映射、`baseAPI` 别名、`/v1/models` 格式异常的明确报错；页面上超时下拉、指定模型面板、刷新模型按钮与页脚 magpie 版本的静态检查。
 - **中断恢复与模型来源范围**（`test/recovery-scope.test.mjs`）：进行中快照（`provider-health-current.json`，`{ version: 1, record }`）与 `recoverInterrupted` —— 未完成的模型 / 供应商收尾为 `interrupted`（`已中断`）、多模型供应商重算汇总（有 `ok` → `partial`，全非 ok → 取第一个模型）、`skipped` / `ok` / `nomodel` 原样保留、`error` 追加中断说明、`finishedAt` 为恢复时刻、`id` 沿用快照、历史新的在前且受 50 条上限、损坏 / 非对象 / 非法 id / 空 `results` 的快照只删不报错、写历史失败时保留快照；真实服务 + 慢网关的中断恢复（中途停止服务 → 快照保留 → 下次启动收尾成一条 `已中断` 记录，多次重启不重复）、正常完成不留快照、待命实例不抢先收尾；`providerScope` 的 `parseCheckBody` 校验与顺序（`mode → timeoutMs → providerScope → providers → models`）、`all` 忽略 `providers` 子集、`enabled` 只允许未停用供应商、停用供应商的模型命中后仍为 `skipped` 且不发请求、没有 `models` 时不生效、历史摘要 / 详情 / 落盘文件里的 `providerScope` 与旧记录规整；新布局与新控件（`#picker-toggle` / `#pick-note` / `#model-scope-group` / `.picker-block` / `.block-title` / `.mgroup-off` 等）的前端静态检查与文档一致性。
-- **保存检测设置与已选模型列表**（`test/settings-ui.test.mjs`）：`normalizeSettings` 的默认值 / 逐字段回落 / 去重 / trim / 截断（200、400）/ 条数上限（1000、2000）/ `timeoutMs` 边界；`parseSettingsBody` 对空体、坏 JSON、数组、null、非法字段一律 `400 bad_request`，缺省字段取默认、未知字段忽略；`createSettingsStore` 的原子写（`*.tmp` + rename、`{ version: 1, settings, updatedAt }`）、写盘失败抛错且内存不变、每实例一份内存；端到端 `GET / PUT /api/settings`（`provider-health-settings.json` 落盘、跨重启持久化、超 64KB `413 payload_too_large`、写盘失败 `500 save_failed`、`OPTIONS` 预检放行 `PUT`、`Origin: null` 放行、多实例隔离、不影响历史 / 状态接口）；`#model-selected` / `#msel-*` 新 DOM、`renderSelectedModels`、`MSEL_COLLAPSE_THRESHOLD = 10`、400ms 防抖自动保存与恢复顺序（`modelScope` → 已选模型 → `knownIds` → 供应商勾选）、`#settings-bar` / `#settings-reset` 的静态与样式检查（主题块外零硬编码色值、720 / 420 媒体查询覆盖新元素）以及文档计数同步。
+- **保存检测设置与已选模型列表**（`test/settings-ui.test.mjs`）：`normalizeSettings` 的默认值 / 逐字段回落 / 去重 / trim / 截断（200、400）/ 条数上限（1000、2000）/ `timeoutMs` 边界；`parseSettingsBody` 对空体、坏 JSON、数组、null、非法字段一律 `400 bad_request`，缺省字段取默认、未知字段忽略；`createSettingsStore` 的原子写（`*.tmp` + rename、`{ version: 1, settings, updatedAt }`）、写盘失败抛错且内存不变、每实例一份内存；端到端 `GET / PUT /api/settings`（`provider-health-settings.json` 落盘、跨重启持久化、超 64KB `413 payload_too_large`、写盘失败 `500 save_failed`、`OPTIONS` 预检放行 `PUT`、`Origin: null` 放行、多实例隔离、不影响历史 / 状态接口）；`#model-selected` / `#msel-*` 新 DOM、`renderSelectedModels`、`MSEL_COLLAPSE_THRESHOLD = 10`、400ms 防抖自动保存与恢复顺序（`modelScope` → 已选模型 → `knownIds` → 供应商勾选）、`#settings-bar` / `#settings-reset` 的静态与样式检查（主题块外零硬编码色值、720 / 420 媒体查询覆盖新元素）以及文档计数同步与「介绍精简」守卫（`description` / `magpie.summary` / 两份 README 简介的长度与保留事实）。
 
 ## 参与贡献
 

@@ -1594,14 +1594,14 @@ test("前端样式（超时与指定模型）：指定模型面板 / 超时下�
 // ============================================================
 // 7. 文档一致性（超时 / 指定模型 / 多版本兼容）
 // ============================================================
-test("文档一致性（超时 / 指定模型 / 兼容）：版本号 0.1.0、CHANGELOG 唯一发布段、timeoutMs 选项与两份 README 关键词齐备", () => {
+test("文档一致性（超时 / 指定模型 / 兼容）：版本号 0.1.1、CHANGELOG 0.1.1 与 0.1.0 两段并存、timeoutMs 选项与两份 README 关键词齐备", () => {
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   const changelog = readFileSync(join(ROOT, "CHANGELOG.md"), "utf8");
   const zh = readFileSync(join(ROOT, "README.md"), "utf8");
   const en = readFileSync(join(ROOT, "README.en.md"), "utf8");
 
   // ---- package.json ----
-  assert.equal(pkg.version, "0.1.0", "package.json 版本号应为 0.1.0");
+  assert.equal(pkg.version, "0.1.1", "package.json 版本号应为 0.1.1");
   assert.equal(pkg.magpie.options.timeoutMs, 30000, "magpie.options.timeoutMs 应为 30000");
   assert.equal(pkg.magpie.options.port, 3498, "既有 port 选项不应被改动");
   const summary = pkg.magpie.summary || {};
@@ -1612,9 +1612,18 @@ test("文档一致性（超时 / 指定模型 / 兼容）：版本号 0.1.0、CH
     assert.ok(String(summary.en).includes(needle), `package.json magpie.summary.en 应提到「${needle}」`);
   }
 
-  // ---- CHANGELOG：0.1.0 是唯一的版本段，全部能力都写在这一段里 ----
-  assert.match(changelog, /## \[0\.1\.0\] - 2026-12-17/, "CHANGELOG 顶部应有 [0.1.0] - 2026-12-17");
-  assert.equal((changelog.match(/^## \[/gm) || []).length, 1, "CHANGELOG 版本段应为 1 个（唯一的 0.1.0 初始发布段）");
+  // ---- CHANGELOG：0.1.0 是初始发布段（其上只有 0.1.1 介绍精简段），全部能力都写在这一段里 ----
+  assert.match(changelog, /## \[0\.1\.0\] - 2026-12-17/, "CHANGELOG 应保留 [0.1.0] - 2026-12-17 历史段");
+  assert.match(changelog, /^## \[0\.1\.1\] - 2026-12-18$/m, "最上面的版本段应为 ## [0.1.1] - 2026-12-18");
+  assert.ok(
+    changelog.indexOf("## [0.1.1]") < changelog.indexOf("## [0.1.0]"),
+    "0.1.1 段应在 0.1.0 段之上",
+  );
+  assert.equal(
+    (changelog.match(/^## \[/gm) || []).length,
+    2,
+    "CHANGELOG 版本段应为 2 个（0.1.1 介绍精简 + 0.1.0 初始发布段）",
+  );
   const start = changelog.indexOf("## [0.1.0]");
   assert.notEqual(start, -1, "CHANGELOG 缺少 0.1.0 段落");
   const next = changelog.indexOf("## [", start + 1);

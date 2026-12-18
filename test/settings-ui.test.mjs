@@ -1524,10 +1524,16 @@ test("文档一致性（检测设置 / 已选模型 / UI）：两份 README、CH
     assert.ok(en.includes(needle), `README.en.md 缺少说明「${needle}」`);
   }
 
-  // CHANGELOG：唯一的 0.1.0 段里要有这一批改动
+  // CHANGELOG：0.1.0 初始发布段里要有这一批改动（其上只有 0.1.1 介绍精简段）
   const start = changelog.indexOf("## [0.1.0]");
   assert.notEqual(start, -1, "CHANGELOG 缺少 0.1.0 段落");
-  assert.equal((changelog.match(/^## \[/gm) || []).length, 1, "CHANGELOG 版本段应为 1 个");
+  assert.match(changelog, /^## \[0\.1\.1\] - 2026-12-18$/m, "最上面的版本段应为 ## [0.1.1] - 2026-12-18");
+  assert.ok(changelog.indexOf("## [0.1.1]") < start, "0.1.1 段应在 0.1.0 段之上");
+  assert.equal(
+    (changelog.match(/^## \[/gm) || []).length,
+    2,
+    "CHANGELOG 版本段应为 2 个（0.1.1 介绍精简 + 0.1.0 初始发布段）",
+  );
   const next = changelog.indexOf("## [", start + 1);
   const section = next === -1 ? changelog.slice(start) : changelog.slice(start, next);
   for (const needle of [
@@ -1575,4 +1581,78 @@ test("文档一致性（检测设置 / 已选模型 / UI）：两份 README、CH
       assert.ok(text.includes(`test/${f}`), `${name} 应列出 test/${f}`);
     }
   }
+});
+
+// ============================================================
+// 文档一致性：插件介绍精简（中文为主、短）——description / summary / 两份 README 简介
+// ============================================================
+test("文档一致性（介绍精简）：description 与 summary 中文且短、两份 README 简介缩短但事实保留、0.1.1 记录本次精简", () => {
+  const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+  const zh = readFileSync(join(ROOT, "README.md"), "utf8");
+  const en = readFileSync(join(ROOT, "README.en.md"), "utf8");
+  const changelog = readFileSync(join(ROOT, "CHANGELOG.md"), "utf8");
+
+  const cjkCount = (text) => (String(text).match(/[\u4e00-\u9fff]/g) || []).length;
+  // 连续 4 个及以上英文单词 = 长英文句子的特征
+  const hasLongEnglishRun = (text) => /[A-Za-z]{2,}(?:[\s,/]+[A-Za-z]{2,}){3,}/.test(String(text));
+
+  // ---- package.json.description：中文为主、短、点出供应商 / 检测 / 可用 ----
+  const description = String(pkg.description || "");
+  assert.ok(
+    cjkCount(description) >= 8,
+    `description 应以中文为主（至少 8 个汉字），实际 ${cjkCount(description)}`,
+  );
+  assert.ok(description.length <= 90, `description 应精简（≤ 90 字符），实际 ${description.length}`);
+  for (const needle of ["供应商", "检测", "可用"]) {
+    assert.ok(description.includes(needle), `description 应提到「${needle}」`);
+  }
+  assert.ok(
+    !description.includes("automatic fallback") && !description.includes("Responses / Messages"),
+    "description 不应再是长英文段落（不应出现 automatic fallback / Responses / Messages）",
+  );
+  assert.ok(!hasLongEnglishRun(description), `description 不应含长英文句子：${description}`);
+
+  // ---- magpie.summary：中文短、英文不过长 ----
+  const summary = pkg.magpie && pkg.magpie.summary ? pkg.magpie.summary : {};
+  const summaryZh = String(summary.zh || "");
+  const summaryEn = String(summary.en || "");
+  assert.ok(summaryZh.length <= 120, `magpie.summary.zh 应精简（≤ 120 字符），实际 ${summaryZh.length}`);
+  assert.ok(cjkCount(summaryZh) >= 20, `magpie.summary.zh 应以中文为主，实际 ${cjkCount(summaryZh)} 个汉字`);
+  assert.ok(summaryEn.length <= 260, `magpie.summary.en 不应过长（≤ 260 字符），实际 ${summaryEn.length}`);
+
+  // 取「从标题到下一个 ## 之前」的整节文本
+  const sectionOf = (text, heading) => {
+    const start = text.indexOf(heading);
+    assert.notEqual(start, -1, `缺少章节「${heading}」`);
+    const next = text.indexOf("\n## ", start + 1);
+    return next === -1 ? text.slice(start) : text.slice(start, next);
+  };
+
+  // ---- README.md 的「项目简介」整节：缩短但保留事实 ----
+  const introZh = sectionOf(zh, "## 项目简介");
+  assert.ok(introZh.length <= 420, `README.md「项目简介」应精简（≤ 420 字符），实际 ${introZh.length}`);
+  for (const needle of ["max_tokens: 16", "Responses", "Embeddings", "baseAPI", "127.0.0.1", "部分可用"]) {
+    assert.ok(introZh.includes(needle), `README.md「项目简介」缺少事实「${needle}」`);
+  }
+
+  // ---- README.en.md 的 Overview 整节：缩短但保留事实 ----
+  const introEn = sectionOf(en, "## Overview");
+  assert.ok(introEn.length <= 1000, `README.en.md「Overview」应精简（≤ 1000 字符），实际 ${introEn.length}`);
+  for (const needle of ["max_tokens: 16", "baseAPI", "127.0.0.1", "partial"]) {
+    assert.ok(introEn.includes(needle), `README.en.md「Overview」缺少事实「${needle}」`);
+  }
+
+  // ---- 版本与 CHANGELOG：0.1.1 记录介绍精简，0.1.0 历史段仍在 ----
+  assert.equal(pkg.version, "0.1.1", "package.json 版本号应为 0.1.1");
+  assert.match(changelog, /^## \[0\.1\.1\] - 2026-12-18$/m, "CHANGELOG 首段应为 ## [0.1.1] - 2026-12-18");
+  const latestStart = changelog.indexOf("## [0.1.1]");
+  const latestNext = changelog.indexOf("## [", latestStart + 1);
+  const latest = changelog.slice(latestStart, latestNext === -1 ? undefined : latestNext);
+  for (const needle of ["Shorter plugin introduction", "description", "summary", "README"]) {
+    assert.ok(latest.includes(needle), `CHANGELOG 0.1.1 段应记录「${needle}」`);
+  }
+  const oldStart = changelog.indexOf("## [0.1.0]");
+  assert.notEqual(oldStart, -1, "CHANGELOG 应保留 0.1.0 历史段");
+  assert.ok(changelog.indexOf("## [0.1.1]") < oldStart, "0.1.1 段应在 0.1.0 段之上");
+  assert.equal((changelog.match(/^## \[/gm) || []).length, 2, "CHANGELOG 应有 2 个版本段");
 });

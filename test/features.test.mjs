@@ -915,12 +915,23 @@ test("前端静态检查：app.js 语法通过、无弹窗、无 innerHTML 注�
 // ============================================================
 // 6. 文档一致性
 // ============================================================
-test("文档一致性：版本号 0.1.0、CHANGELOG 单一初始发布段、README 接口表 / 新状态 / 新字段 / 50 条上限", () => {
+test("文档一致性：版本号 0.1.1、CHANGELOG 0.1.1 与 0.1.0 两段并存、README 接口表 / 新状态 / 新字段 / 50 条上限", () => {
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.1.0");
+  assert.equal(pkg.version, "0.1.1", "package.json 版本号应为 0.1.1");
+  // 插件介绍精简为中文：仍要点出供应商 / 检测 / 可用，且不再是长英文段落
+  const description = String(pkg.description);
   assert.ok(
-    String(pkg.description).includes("Responses") && String(pkg.description).includes("Embeddings"),
-    "package.json 描述应提到多协议",
+    description.includes("供应商") && description.includes("检测") && description.includes("可用"),
+    "package.json 描述应点出供应商 / 检测 / 可用",
+  );
+  assert.ok(
+    (description.match(/[\u4e00-\u9fff]/g) || []).length >= 8,
+    "package.json 描述应以中文为主",
+  );
+  assert.ok(description.length <= 90, `package.json 描述应精简（≤ 90 字符），实际 ${description.length}`);
+  assert.ok(
+    !description.includes("automatic fallback") && !description.includes("Responses / Messages"),
+    "package.json 描述不应再是长英文段落",
   );
   // 摘要与描述要提到逐个检测勾选的模型 / 部分可用 / 快速模式
   const summary = pkg.magpie && pkg.magpie.summary ? pkg.magpie.summary : {};
@@ -933,7 +944,7 @@ test("文档一致性：版本号 0.1.0、CHANGELOG 单一初始发布段、READ
 
   const changelog = readFileSync(join(ROOT, "CHANGELOG.md"), "utf8");
   assert.match(changelog, /## \[0\.1\.0\]/);
-  assert.match(changelog, /## \[0\.1\.0\] - 2026-12-17/, "CHANGELOG 顶部应有 [0.1.0] - 2026-12-17");
+  assert.match(changelog, /## \[0\.1\.0\] - 2026-12-17/, "CHANGELOG 应保留 [0.1.0] - 2026-12-17 历史段");
   assert.ok(changelog.includes("/api/history/delete"), "CHANGELOG 应记录批量删除接口");
   assert.ok(changelog.includes("attempts"), "CHANGELOG 应记录 attempts 字段");
   for (const needle of ["mode", "partial", "modelCount", "baseAPI", "models", "modelTotal", "modelDone"]) {
@@ -1007,16 +1018,27 @@ test("文档一致性：版本号 0.1.0、CHANGELOG 单一初始发布段、READ
     assert.ok(en.includes(needle), `README.en.md 缺少说明「${needle}」`);
   }
 
-  // ---- 0.1.0 正式发布：版本收敛 / 唯一 CHANGELOG 段落 / 文档章节与预览图 ----
-  // CHANGELOG 只有唯一一个初始发布段（早先的 0.1.1 / 0.2.0 / … 已合并进 0.1.0）
+  // ---- 0.1.0 正式发布：版本收敛 / CHANGELOG 版本段 / 文档章节与预览图 ----
+  // CHANGELOG 保留 0.1.0 初始发布段，其上只允许有 0.1.1（介绍精简）这一段
   const versions = changelog.match(/^## \[/gm) || [];
-  assert.equal(versions.length, 1, "CHANGELOG 应只有 1 个版本段（0.1.0 初始发布）");
-  assert.match(changelog, /^## \[0\.1\.0\] - 2026-12-17$/m, "唯一的版本段应顶格为 ## [0.1.0] - 2026-12-17");
-  assert.ok(!/^## \[0\.(2|3|4|5)\.0\]/m.test(changelog), "CHANGELOG 不应再有 0.2.0 / 0.3.0 / 0.4.0 / 0.5.0 段落");
-  assert.ok(!/^## \[0\.1\.1\]/m.test(changelog), "CHANGELOG 不应再有 0.1.1 段落");
+  assert.equal(versions.length, 2, "CHANGELOG 应有 2 个版本段（0.1.1 在最上，0.1.0 历史段仍在）");
+  assert.match(changelog, /^## \[0\.1\.1\] - 2026-12-18$/m, "最上面的版本段应顶格为 ## [0.1.1] - 2026-12-18");
+  assert.match(changelog, /^## \[0\.1\.0\] - 2026-12-17$/m, "0.1.0 历史段应顶格为 ## [0.1.0] - 2026-12-17");
+  assert.ok(
+    changelog.indexOf("## [0.1.1]") < changelog.indexOf("## [0.1.0]"),
+    "0.1.1 段应在 0.1.0 段之上",
+  );
+  assert.ok(!/^## \[0\.(2|3|4|5)\.0\]/m.test(changelog), "CHANGELOG 不应有 0.2.0 / 0.3.0 / 0.4.0 / 0.5.0 段落");
+  // 0.1.1 段记录本次介绍精简（description / summary / README 简介）
+  const latestStart = changelog.indexOf("## [0.1.1]");
+  const latestNext = changelog.indexOf("## [", latestStart + 1);
+  const latest = changelog.slice(latestStart, latestNext === -1 ? undefined : latestNext);
+  for (const needle of ["Shorter plugin introduction", "description", "summary", "README"]) {
+    assert.ok(latest.includes(needle), `CHANGELOG 0.1.1 段应记录「${needle}」`);
+  }
 
   // package.json：版本与插件默认选项
-  assert.equal(pkg.version, "0.1.0", "package.json 版本号应为 0.1.0");
+  assert.equal(pkg.version, "0.1.1", "package.json 版本号应为 0.1.1");
   assert.equal(pkg.magpie.options.timeoutMs, 30000, "magpie.options.timeoutMs 默认值应为 30000");
   assert.equal(pkg.magpie.options.port, 3498, "magpie.options.port 默认值应为 3498");
   assert.equal(pkg.magpie.page.service.port, 3498, "magpie.page.service.port 应为 3498");
@@ -1070,7 +1092,9 @@ test("文档一致性：版本号 0.1.0、CHANGELOG 单一初始发布段、READ
     ]) {
       assert.ok(text.includes(f), `${name} 的目录树应列出 ${f}`);
     }
-    assert.ok(text.includes("159"), `${name} 应写明 159 个用例`);
+    // 用例数：中文写「160 个用例」，英文写「160 cases」
+    const countText = name === "README.md" ? "160 个用例" : "160 cases";
+    assert.ok(text.includes(countText), `${name} 应写明「${countText}」`);
   }
   // 两张 SVG 真实存在、纯文本、无脚本 / 外链 / 位图；docs/ 下只有这两张图
   for (const f of ["docs/preview.svg", "docs/history.svg"]) {
@@ -1091,7 +1115,7 @@ test("文档一致性：版本号 0.1.0、CHANGELOG 单一初始发布段、READ
 // ============================================================
 // 7. 文档一致性：汇总卡片可点击筛选（交互）
 // ============================================================
-test("文档一致性（汇总卡片交互）：两份 README 都写明汇总卡片可点击筛选，CHANGELOG 有对应条目，版本号为 0.1.0", () => {
+test("文档一致性（汇总卡片交互）：两份 README 都写明汇总卡片可点击筛选，CHANGELOG 有对应条目，版本号为 0.1.1", () => {
   const zh = readFileSync(join(ROOT, "README.md"), "utf8");
   const en = readFileSync(join(ROOT, "README.en.md"), "utf8");
   const changelog = readFileSync(join(ROOT, "CHANGELOG.md"), "utf8");
@@ -1110,7 +1134,7 @@ test("文档一致性（汇总卡片交互）：两份 README 都写明汇总卡
   assert.ok(en.includes("press it again"), "README.en.md 应说明再按一次回到全部");
   assert.ok(en.toLowerCase().includes("filter"), "README.en.md 应提到 filter");
 
-  // CHANGELOG 的初始发布段（唯一的 ## [0.1.0] 段落）里要有这条改动
+  // CHANGELOG 的初始发布段（## [0.1.0] 段落）里要有这条改动
   const start = changelog.indexOf("## [0.1.0]");
   assert.notEqual(start, -1, "CHANGELOG 缺少 0.1.0 段落");
   const next = changelog.indexOf("## [", start + 1);
@@ -1121,16 +1145,21 @@ test("文档一致性（汇总卡片交互）：两份 README 都写明汇总卡
   }
   assert.ok(section.includes("查看全部"), "CHANGELOG 0.1.0 应记录空筛选时的「查看全部」");
 
-  // 版本收敛到 0.1.0：唯一一个版本段，版本号跟随 package.json
-  assert.equal(pkg.version, "0.1.0", "版本号应为 0.1.0");
+  // 版本号跟随 package.json：0.1.1 在最上，0.1.0 历史段仍在
+  assert.equal(pkg.version, "0.1.1", "版本号应为 0.1.1");
   assert.match(changelog, /## \[0\.1\.0\] - 2026-12-17/);
-  assert.equal((changelog.match(/^## \[/gm) || []).length, 1, "CHANGELOG 应只有 0.1.0 一个版本段");
+  assert.match(changelog, /## \[0\.1\.1\] - 2026-12-18/);
+  assert.equal(
+    (changelog.match(/^## \[/gm) || []).length,
+    2,
+    "CHANGELOG 应有 0.1.1 与 0.1.0 两个版本段",
+  );
 });
 
 // ============================================================
 // 8. 文档一致性：结果模糊搜索 + 整体打磨
 // ============================================================
-test("文档一致性（模糊搜索与打磨）：两份 README 都写明模糊搜索，CHANGELOG 有搜索与打磨条目，版本号为 0.1.0", () => {
+test("文档一致性（模糊搜索与打磨）：两份 README 都写明模糊搜索，CHANGELOG 有搜索与打磨条目，版本号为 0.1.1", () => {
   const zh = readFileSync(join(ROOT, "README.md"), "utf8");
   const en = readFileSync(join(ROOT, "README.en.md"), "utf8");
   const changelog = readFileSync(join(ROOT, "CHANGELOG.md"), "utf8");
@@ -1152,7 +1181,7 @@ test("文档一致性（模糊搜索与打磨）：两份 README 都写明模糊
   }
   assert.ok(en.includes("dsv4") && en.includes("deepseek-v4.1-flash"), "README.en.md 应给出子序列匹配的例子");
 
-  // ---- CHANGELOG 的 0.1.0 段落（唯一的版本段）----
+  // ---- CHANGELOG 的 0.1.0 段落（初始发布段，历史保留）----
   const start = changelog.indexOf("## [0.1.0]");
   assert.notEqual(start, -1, "CHANGELOG 缺少 0.1.0 段落");
   const next = changelog.indexOf("## [", start + 1);
@@ -1169,11 +1198,12 @@ test("文档一致性（模糊搜索与打磨）：两份 README 都写明模糊
   assert.ok(section.includes("Layout and themes"), "CHANGELOG 0.1.0 应记录整体打磨条目（Layout and themes）");
   assert.ok(section.includes("prefers-reduced-motion"), "CHANGELOG 0.1.0 应记录动效降级");
 
-  // ---- 版本号：收敛到 0.1.0，CHANGELOG 只有这一个版本段 ----
-  assert.equal(pkg.version, "0.1.0", "版本号应为 0.1.0");
+  // ---- 版本号：0.1.1 在最上，0.1.0 初始发布段保留 ----
+  assert.equal(pkg.version, "0.1.1", "版本号应为 0.1.1");
   const versions = (changelog.match(/^## \[/gm) || []).length;
-  assert.equal(versions, 1, "CHANGELOG 版本段数量应为 1（唯一的 0.1.0 初始发布段）");
+  assert.equal(versions, 2, "CHANGELOG 版本段数量应为 2（0.1.1 介绍精简 + 0.1.0 初始发布）");
   assert.match(changelog, /## \[0\.1\.0\] - 2026-12-17/);
+  assert.match(changelog, /## \[0\.1\.1\] - 2026-12-18/);
 
   // ---- package.json 的 magpie.summary 中英文都提到了搜索 ----
   const summary = pkg.magpie && pkg.magpie.summary ? pkg.magpie.summary : {};
